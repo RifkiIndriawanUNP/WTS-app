@@ -7,22 +7,33 @@
 revoke all on all tables    in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon, authenticated;
 revoke all on all functions in schema public from public, anon, authenticated;
-alter default privileges in schema public revoke execute on functions from public, anon;
+-- H1 + K14: hak bawaan TERTUTUP. Fungsi/tabel/sequence BARU tidak otomatis bisa dipakai klien.
+-- CATATAN: revoke 'in schema' tidak bisa mencabut EXECUTE bawaan PUBLIC (itu hak global PostgreSQL).
+-- Karena itu setiap migrasi yang membuat fungsi baru WAJIB menutupnya eksplisit (lihat akhir 0004)
+-- dan tes keamanan.test.sql menjaga allowlist fungsi yang boleh dieksekusi klien.
+alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
+alter default privileges in schema public revoke all on tables    from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
 grant usage on schema public to anon, authenticated;
 
 -- ---------- 2. GRANT TABEL (sengaja sempit; kolom untuk UPDATE dibatasi) ----------
 grant select on public.prodi, public.tags, public.meeting_points, public.app_config to authenticated;
 grant insert, update, delete on public.prodi, public.tags, public.meeting_points, public.app_config to authenticated; -- dibatasi policy is_admin()
 
-grant select, insert on public.profiles to authenticated;
-grant update (username, prodi_id, bio, avatar_path, dm_privacy, notif_prefs, username_changed_at)
+grant select on public.profiles to authenticated;
+-- H4: klien hanya boleh mengisi kolom ini saat membuat profil (angkatan ditambah di 0006)
+grant insert (id, username, prodi_id, bio, avatar_path, dm_privacy, notif_prefs) on public.profiles to authenticated;
+-- H3: username_changed_at TIDAK boleh diubah klien (diisi trigger)
+grant update (username, prodi_id, bio, avatar_path, dm_privacy, notif_prefs)
   on public.profiles to authenticated;
 
 grant select, delete on public.posts to authenticated;
 grant update (caption, status, expires_at) on public.posts to authenticated;
 grant select on public.post_tags, public.post_images to authenticated;
 
-grant select, insert on public.comments to authenticated;
+grant select on public.comments to authenticated;
+-- T1: tanpa ini klien bisa menyisipkan upvotes/status/created_at sendiri
+grant insert (post_id, author_id, parent_id, body) on public.comments to authenticated;
 grant update (body) on public.comments to authenticated;
 
 grant select, insert, update, delete on public.post_votes, public.comment_votes to authenticated;
@@ -37,17 +48,24 @@ grant select, insert, delete on public.product_images to authenticated;
 grant select on public.conversations, public.market_chats, public.offers, public.ratings to authenticated;
 grant select, insert, delete on public.messages to authenticated;
 grant select, insert, delete on public.blocks to authenticated;
-grant select, insert on public.reports to authenticated;
-grant select on public.user_strikes to authenticated;
-grant select, insert on public.appeals to authenticated;
-grant update (status, handled_by) on public.appeals to authenticated;
+-- H2: pelapor hanya membaca kolom aman (tanpa target_user_id & snapshot yang memuat author_id).
+-- Staf membaca lewat view reports_staff. Klien WAJIB menyebut kolom (select('*') ditolak).
+grant select (id, reporter_id, target_type, target_id, reason, note, status, action, created_at, handled_at)
+  on public.reports to authenticated;
+-- T2: klien tidak boleh mengisi status/action/handled_by sendiri
+grant insert (reporter_id, target_type, target_id, reason, note) on public.reports to authenticated;
+-- H2: sembunyikan identitas staf (created_by / handled_by)
+grant select (id, user_id, report_id, action, note, expires_at, created_at) on public.user_strikes to authenticated;
+grant select (id, user_id, report_id, message, status, created_at) on public.appeals to authenticated;
+-- T3: banding baru selalu 'pending'; keputusan hanya lewat RPC decide_appeal (0007), tanpa GRANT update
+grant insert (user_id, report_id, message) on public.appeals to authenticated;
 grant select, delete on public.notifications to authenticated;
 grant update (is_read) on public.notifications to authenticated;
 grant select, insert, update, delete on public.device_tokens to authenticated;
 grant select on public.audit_logs to authenticated;
 -- banned_emails, file_delete_queue, rate_limits: TANPA grant (hanya service_role/security definer)
 
-grant select on public.posts_public, public.comments_public, public.profiles_public to authenticated;
+grant select on public.posts_public, public.comments_public, public.profiles_public, public.reports_staff to authenticated;
 
 -- ---------- 3. GRANT FUNGSI ----------
 -- helper yang dipakai policy
@@ -111,30 +129,30 @@ alter table public.audit_logs        enable row level security;
 create policy ref_read_prodi on public.prodi          for select to authenticated using (true);
 create policy ref_read_tags  on public.tags           for select to authenticated using (true);
 create policy ref_read_mp    on public.meeting_points for select to authenticated using (true);
-create policy ref_read_cfg   on public.app_config     for select to authenticated using (key <> 'rate_limits' or public.is_admin());
-create policy ref_write_prodi on public.prodi          for all to authenticated using (public.is_admin()) with check (public.is_admin());
-create policy ref_write_tags  on public.tags           for all to authenticated using (public.is_admin()) with check (public.is_admin());
-create policy ref_write_mp    on public.meeting_points for all to authenticated using (public.is_admin()) with check (public.is_admin());
-create policy ref_write_cfg   on public.app_config     for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy ref_read_cfg   on public.app_config     for select to authenticated using (key <> 'rate_limits' or (select public.is_admin()));
+create policy ref_write_prodi on public.prodi          for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy ref_write_tags  on public.tags           for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy ref_write_mp    on public.meeting_points for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy ref_write_cfg   on public.app_config     for all to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 
 -- profiles
 create policy profiles_select on public.profiles for select to authenticated
-  using (id = (select auth.uid()) or public.is_staff());
+  using (id = (select auth.uid()) or (select public.is_staff()));
 create policy profiles_insert on public.profiles for insert to authenticated
   with check (id = (select auth.uid()) and role = 'user' and status = 'active'
               and strike_count = 0 and sold_total = 0);
 create policy profiles_update on public.profiles for update to authenticated
-  using (id = (select auth.uid()) and public.is_active_user())
+  using (id = (select auth.uid()) and (select public.is_active_user()))
   with check (id = (select auth.uid()));
 
 -- posts (baca publik via posts_public)
 create policy posts_select on public.posts for select to authenticated
-  using (author_id = (select auth.uid()) or public.is_staff());
+  using (author_id = (select auth.uid()) or (select public.is_staff()));
 create policy posts_update on public.posts for update to authenticated
-  using (author_id = (select auth.uid()) and public.is_active_user())
+  using (author_id = (select auth.uid()) and (select public.is_active_user()))
   with check (author_id = (select auth.uid()));
 create policy posts_delete on public.posts for delete to authenticated
-  using (author_id = (select auth.uid()) and public.is_active_user());
+  using (author_id = (select auth.uid()) and (select public.is_active_user()));
 create policy post_tags_select on public.post_tags for select to authenticated
   using (exists (select 1 from public.posts p where p.id = post_id));       -- ikut RLS posts (milik sendiri/staf)
 create policy post_images_select on public.post_images for select to authenticated
@@ -142,11 +160,11 @@ create policy post_images_select on public.post_images for select to authenticat
 
 -- comments (baca publik via comments_public)
 create policy comments_select on public.comments for select to authenticated
-  using (author_id = (select auth.uid()) or public.is_staff());
+  using (author_id = (select auth.uid()) or (select public.is_staff()));
 create policy comments_insert on public.comments for insert to authenticated
   with check (author_id = (select auth.uid()) and public.can_comment(post_id));
 create policy comments_update on public.comments for update to authenticated
-  using (author_id = (select auth.uid()) and public.is_active_user())
+  using (author_id = (select auth.uid()) and (select public.is_active_user()))
   with check (author_id = (select auth.uid()));
 
 -- votes & saved (privat milik sendiri)
@@ -165,16 +183,16 @@ create policy saved_products_all on public.saved_products for all to authenticat
 
 -- products (penjual tidak anonim -> tabel boleh dibaca langsung)
 create policy products_select on public.products for select to authenticated
-  using (seller_id = (select auth.uid()) or public.is_staff() or public.is_product_visible(id));
+  using (seller_id = (select auth.uid()) or (select public.is_staff()) or public.is_product_visible(id));
 create policy products_update on public.products for update to authenticated
-  using (seller_id = (select auth.uid()) and public.is_active_user())
+  using (seller_id = (select auth.uid()) and (select public.is_active_user()))
   with check (seller_id = (select auth.uid()));
 create policy product_tags_select on public.product_tags for select to authenticated
   using (exists (select 1 from public.products p where p.id = product_id));
 create policy product_images_select on public.product_images for select to authenticated
   using (exists (select 1 from public.products p where p.id = product_id));
 create policy product_images_insert on public.product_images for insert to authenticated
-  with check (public.is_active_user()
+  with check ((select public.is_active_user())
               and exists (select 1 from public.products p where p.id = product_id and p.seller_id = (select auth.uid())));
 create policy product_images_delete on public.product_images for delete to authenticated
   using (exists (select 1 from public.products p where p.id = product_id and p.seller_id = (select auth.uid())));
@@ -205,17 +223,16 @@ create policy blocks_all on public.blocks for all to authenticated
   using (blocker_id = (select auth.uid()))
   with check (blocker_id = (select auth.uid()));
 create policy reports_select on public.reports for select to authenticated
-  using (reporter_id = (select auth.uid()) or public.is_staff());
+  using (reporter_id = (select auth.uid()));           -- staf lewat view reports_staff (H2)
 create policy reports_insert on public.reports for insert to authenticated
-  with check (reporter_id = (select auth.uid()) and public.is_active_user());
+  with check (reporter_id = (select auth.uid()) and (select public.is_active_user()));
 create policy strikes_select on public.user_strikes for select to authenticated
-  using (user_id = (select auth.uid()) or public.is_staff());
+  using (user_id = (select auth.uid()) or (select public.is_staff()));
 create policy appeals_select on public.appeals for select to authenticated
-  using (user_id = (select auth.uid()) or public.is_staff());
+  using (user_id = (select auth.uid()) or (select public.is_staff()));
 create policy appeals_insert on public.appeals for insert to authenticated
   with check (user_id = (select auth.uid()));       -- boleh meski suspended
-create policy appeals_update on public.appeals for update to authenticated
-  using (public.is_staff()) with check (public.is_staff());
+-- appeals UPDATE dicabut: keputusan banding hanya lewat RPC decide_appeal (0007)
 
 -- notifikasi & token
 create policy notif_select on public.notifications for select to authenticated using (user_id = (select auth.uid()));
@@ -223,7 +240,7 @@ create policy notif_update on public.notifications for update to authenticated u
 create policy notif_delete on public.notifications for delete to authenticated using (user_id = (select auth.uid()));
 create policy tokens_all   on public.device_tokens for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-create policy audit_select on public.audit_logs for select to authenticated using (public.is_admin());
+create policy audit_select on public.audit_logs for select to authenticated using ((select public.is_admin()));
 
 -- ---------- 5. STORAGE ----------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values
@@ -236,18 +253,18 @@ on conflict (id) do update set file_size_limit = excluded.file_size_limit,
 
 -- avatars: path {uid}/avatar-*.webp
 create policy st_avatars_write on storage.objects for insert to authenticated
-  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and public.is_active_user());
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text and (select public.is_active_user()));
 create policy st_avatars_update on storage.objects for update to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
 create policy st_avatars_delete on storage.objects for delete to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
--- post-images & product-images: nama file = uuid acak (tanpa user id). Kepemilikan = kolom owner_id.
+-- post-images & product-images: nama file = uuid acak (tanpa user id); thumbnail = {uuid}_t. Kepemilikan = owner_id.
 create policy st_media_read on storage.objects for select to authenticated
-  using (bucket_id in ('post-images','product-images') and public.is_active_user());
+  using (bucket_id in ('post-images','product-images') and (select public.is_active_user()));
 create policy st_media_insert on storage.objects for insert to authenticated
-  with check (bucket_id in ('post-images','product-images') and public.is_active_user()
-              and name ~ '^[0-9a-f-]{36}\.(webp|jpg|png)$');
+  with check (bucket_id in ('post-images','product-images') and (select public.is_active_user())
+              and name ~ '^[0-9a-f-]{36}(_t)?\.(webp|jpg|png)$');
 create policy st_media_delete on storage.objects for delete to authenticated
   using (bucket_id in ('post-images','product-images') and owner_id = (select auth.uid())::text);
 
@@ -260,4 +277,13 @@ create policy st_chat_insert on storage.objects for insert to authenticated
               and public.is_chat_member((storage.foldername(name))[1], ((storage.foldername(name))[2])::uuid));
 
 -- ---------- 6. REALTIME (RLS tetap berlaku) ----------
-alter publication supabase_realtime add table public.messages, public.market_chats, public.notifications;
+do $$
+declare tbl text;
+begin
+  foreach tbl in array array['messages','market_chats','notifications'] loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', tbl);
+    exception when duplicate_object then null;   -- sudah terdaftar
+    end;
+  end loop;
+end $$;
