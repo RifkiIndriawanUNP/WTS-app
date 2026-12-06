@@ -2,19 +2,23 @@
 -- WTS | seed_dev_users.sql  -  AKUN UJI UNTUK DATABASE LOKAL SAJA
 -- Dijalankan otomatis oleh `supabase db reset` (lihat config.toml -> [db.seed]).
 -- JANGAN dijalankan di Supabase cloud/production.
--- Hasil: 4 akun   dev1..dev4@nusaputra.ac.id   password: Dev12345!
---        username dev1..dev4 ; dev1 = admin
--- Dibungkus DO + EXCEPTION agar kegagalan di sini tidak menggagalkan db reset.
+-- Hasil: dev1..dev4@nusaputra.ac.id   password: Dev12345!   username dev1..dev4
+--        dev1 = admin, dev2 = moderator, dev3 & dev4 = user biasa
+--        (dev2 moderator dipakai menguji batas peran: moderator tidak boleh ban/suspend_7/suspend_30)
+-- Idempoten. Dibungkus DO + EXCEPTION agar kegagalan tidak menggagalkan db reset,
+-- tetapi kegagalan dicetak sebagai WARNING (bukan NOTICE) supaya tidak terlewat.
 -- =============================================================================
 do $$
 declare
-  n   int;
-  uid uuid;
-  em  text;
+  n    int;
+  uid  uuid;
+  em   text;
+  rl   public.user_role;
 begin
   for n in 1..4 loop
     em  := 'dev' || n || '@nusaputra.ac.id';
     uid := ('00000000-0000-0000-0000-00000000010' || n)::uuid;
+    rl  := (case n when 1 then 'admin' when 2 then 'moderator' else 'user' end)::public.user_role;
 
     insert into auth.users (
       instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -36,9 +40,9 @@ begin
     on conflict do nothing;
 
     insert into public.profiles (id, username, role)
-    values (uid, 'dev' || n, (case when n = 1 then 'admin' else 'user' end)::user_role)
-    on conflict do nothing;
+    values (uid, 'dev' || n, rl)
+    on conflict (id) do update set role = excluded.role;   -- peran selalu sesuai daftar di atas
   end loop;
 exception when others then
-  raise notice 'seed_dev_users dilewati: %', sqlerrm;
+  raise warning 'seed_dev_users GAGAL (akun uji tidak terbuat): % [%]', sqlerrm, sqlstate;
 end $$;

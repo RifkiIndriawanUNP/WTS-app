@@ -1,12 +1,13 @@
 -- =============================================================================
--- WTS | tests/rls.test.sql (pgTAP) - tes awal; tambah terus seiring fitur.
--- Jalankan: supabase test db
+-- WTS | tests/rls.test.sql (pgTAP) - tes dasar RLS. Jalankan: supabase test db
+-- Perbaikan: tes 3 dulu bisa LOLOS PALSU (baris tidak terlihat -> NULL = NULL).
+--            Sekarang dipastikan barisnya terlihat (count = 1) lalu author_id = NULL.
 -- =============================================================================
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(7);
+select plan(8);
 
--- ---- Data awal (dijalankan sebagai postgres, auth.uid() = null -> internal) ----
+-- ---- Data awal (postgres, auth.uid() = null -> konteks internal) ----
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'a@nusaputra.ac.id'),
   ('00000000-0000-0000-0000-0000000000a2', 'b@nusaputra.ac.id'),
@@ -48,22 +49,25 @@ set local role authenticated;
 select set_config('request.jwt.claims',
   '{"sub":"00000000-0000-0000-0000-0000000000a3","role":"authenticated"}', true);
 
--- 3) Identitas penulis anonim tidak bocor lewat view publik
+-- 3) Postingan anonim TERLIHAT di view publik ...
+select is((select count(*)::int from public.posts_public where id = '00000000-0000-0000-0000-0000000000b1'),
+          1, 'postingan anonim terlihat di posts_public');
+-- 4) ... tetapi identitas penulisnya disembunyikan
 select is((select author_id from public.posts_public where id = '00000000-0000-0000-0000-0000000000b1'),
           null, 'author_id postingan anonim disembunyikan');
 
--- 4) Tabel dasar posts tidak bisa dibaca user lain
+-- 5) Tabel dasar posts tidak bisa dibaca user lain
 select is((select count(*)::int from public.posts), 0, 'user lain tidak dapat select tabel posts');
 
--- 5) Pesan DM tidak terlihat oleh non-peserta
+-- 6) Pesan DM tidak terlihat oleh non-peserta
 select is((select count(*)::int from public.messages), 0, 'non-peserta tidak melihat pesan DM');
 
--- 6) User tidak bisa menaikkan role sendiri
+-- 7) User tidak bisa menaikkan role sendiri
 select throws_ok(
   $$update public.profiles set role = 'admin' where id = '00000000-0000-0000-0000-0000000000a3'$$,
   '42501', null, 'user tidak bisa mengubah kolom role');
 
--- 7) anon tidak punya akses ke view
+-- 8) anon tidak punya akses ke view
 reset role;
 set local role anon;
 select throws_ok($$select * from public.posts_public$$, '42501', null, 'anon tidak bisa baca posts_public');
