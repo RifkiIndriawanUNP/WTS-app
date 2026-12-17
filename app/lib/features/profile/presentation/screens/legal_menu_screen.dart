@@ -1,0 +1,78 @@
+import 'package:flutter/material.dart';
+
+import '../../../auth/domain/legal_texts.dart';
+import '../../../auth/presentation/widgets/legal_sheet.dart';
+import '../../../../shared/widgets/app_ui.dart';
+import 'privacy_policy_screen.dart';
+
+/// Kebijakan & ketentuan: pintu ke tiga dokumen.
+class LegalMenuScreen extends StatelessWidget {
+  const LegalMenuScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ProfileScaffold(
+      title: 'Kebijakan & ketentuan',
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        children: [
+          PCard(
+            radius: 26,
+            children: [
+              PTile(
+                icon: Icons.lock_outline_rounded,
+                iconColor: PC.primary,
+                iconBg: const Color(0xFFE6F0FE),
+                iconRadius: 20,
+                title: 'Kebijakan privasi',
+                subtitle: 'Diperbarui 25 Nov 2026',
+                trailing: PTile.chevron,
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => const PrivacyPolicyScreen(),
+                  ),
+                ),
+              ),
+              PTile(
+                icon: Icons.description_outlined,
+                iconColor: const Color(0xFFB45309),
+                iconBg: const Color(0xFFFEF3C7),
+                iconRadius: 20,
+                title: 'Ketentuan layanan',
+                subtitle: 'Aturan memakai WTS',
+                trailing: PTile.chevron,
+                onTap: () => showLegalSheet(
+                  context,
+                  title: 'Syarat & Ketentuan',
+                  sections: kTermsSections,
+                ),
+              ),
+              PTile(
+                icon: Icons.chat_bubble_outline_rounded,
+                iconColor: const Color(0xFF059669),
+                iconBg: const Color(0xFFDFFBED),
+                iconRadius: 20,
+                title: 'Aturan komunitas',
+                subtitle: 'Postingan, komentar, dan transaksi',
+                trailing: PTile.chevron,
+                onTap: () => showLegalSheet(
+                  context,
+                  title: 'Aturan Komunitas',
+                  sections: kCommunitySections,
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+            child: Text(
+              'Dengan memakai WTS, kamu menyetujui kebijakan dan '
+              'ketentuan di atas.',
+              style: pjs(13.5, color: PC.muted, height: 1.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

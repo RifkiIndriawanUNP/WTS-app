@@ -90,8 +90,12 @@ begin
    where status <> 'banned' and inactive_warned_at is null
      and last_login_at < now() - interval '6 months' + interval '14 days';
 
+  -- hapus hanya akun yang SUDAH diperingatkan dan melewati masa tenggang >= 7 hari
   delete from auth.users u using profiles p
-   where p.id = u.id and p.status <> 'banned' and p.last_login_at < now() - interval '6 months';
+   where p.id = u.id and p.status <> 'banned'
+     and p.last_login_at < now() - interval '6 months'
+     and p.inactive_warned_at is not null
+     and p.inactive_warned_at < now() - interval '7 days';
 end $$;
 
 -- 5) Pengingat durasi (harian)
@@ -125,11 +129,12 @@ begin
   delete from audit_logs where created_at < now() - interval '1 year';
 end $$;
 
--- 7) Skor hot (tiap 10 menit, hanya postingan 7 hari terakhir)
+-- 7) Skor hot (tiap 30 menit, hanya postingan 7 hari terakhir, hanya baris yang nilainya berubah)
 create or replace function public.job_recalc_hot() returns void
 language sql security definer set search_path = public as $$
   update posts set hot_score = public.calc_hot(score, created_at)
    where status = 'active' and created_at > now() - interval '7 days'
+     and hot_score is distinct from public.calc_hot(score, created_at)
 $$;
 
 -- ---------- JADWAL (idempotent) ----------
@@ -138,9 +143,37 @@ select cron.unschedule(jobname) from cron.job where jobname like 'wts_%';
 select cron.schedule('wts_expire_content', '*/15 * * * *', 'select public.job_expire_content()');
 select cron.schedule('wts_hard_delete',    '5 * * * *',    'select public.job_hard_delete()');
 select cron.schedule('wts_cleanup_chats',  '10 * * * *',   'select public.job_cleanup_chats()');
-select cron.schedule('wts_recalc_hot',     '*/10 * * * *', 'select public.job_recalc_hot()');
+select cron.schedule('wts_recalc_hot',     '*/30 * * * *', 'select public.job_recalc_hot()');
 select cron.schedule('wts_accounts',       '0 20 * * *',   'select public.job_accounts()');       -- 03:00 WIB
 select cron.schedule('wts_reminders',      '0 2 * * *',    'select public.job_reminders()');      -- 09:00 WIB
 select cron.schedule('wts_housekeeping',   '30 20 * * *',  'select public.job_housekeeping()');
 select cron.schedule('wts_purge_files',    '20 * * * *',   $$select public.invoke_edge('purge_files')$$);
-select cron.schedule('wts_sweep_orphans',  '0 21 * * 0',   $$select public.invoke_edge('sweep_orphans')$$);   -- Minggu 04:00 WIB
+-- H9: wts_sweep_orphans (job SQL job_sweep_orphans(), Minggu 21:00 UTC) dijadwalkan di 0006 bersama fungsinya.
+
+-- ---------- H1: tutup fungsi internal dari klien ----------
+revoke all on function public.invoke_edge(text, jsonb)  from public, anon, authenticated;
+revoke all on function public.trg_push_notification()   from public, anon, authenticated;
+revoke all on function public.job_expire_content()      from public, anon, authenticated;
+revoke all on function public.job_hard_delete()         from public, anon, authenticated;
+revoke all on function public.job_cleanup_chats()       from public, anon, authenticated;
+revoke all on function public.job_accounts()            from public, anon, authenticated;
+revoke all on function public.job_reminders()           from public, anon, authenticated;
+revoke all on function public.job_housekeeping()        from public, anon, authenticated;
+revoke all on function public.job_recalc_hot()          from public, anon, authenticated;
+
+-- Sabuk pengaman: sapu semua fungsi internal (trigger, job, helper non-RPC). EXECUTE bawaan PUBLIC
+-- tidak bisa dicabut lewat default privileges, jadi dicabut eksplisit di sini. SALIN blok ini ke akhir
+-- migrasi berikutnya yang membuat fungsi baru (0006, 0007).
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as sig
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prokind = 'f'
+       and (p.proname like 'trg\_%' or p.proname like 'job\_%'
+            or p.proname in ('invoke_edge','calc_hot','rate_limit','notify','build_snapshot','require_active_user'))
+  loop
+    execute format('revoke all on function %s from public, anon, authenticated', r.sig);
+  end loop;
+end $$;

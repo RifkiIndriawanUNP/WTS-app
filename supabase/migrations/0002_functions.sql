@@ -184,7 +184,7 @@ create trigger trg_auth_email_guard
 -- ---------- GUARD KOLOM (lapis kedua setelah GRANT kolom) ----------
 create or replace function public.trg_a_profiles_guard() returns trigger
 language plpgsql as $$
-declare allowed text[] := array['username','prodi_id','bio','avatar_path','dm_privacy','notif_prefs','username_changed_at'];
+declare allowed text[] := array['username','prodi_id','bio','avatar_path','dm_privacy','notif_prefs'];   -- H3: username_changed_at diisi trigger, bukan klien
 begin
   if public.is_internal() then return new; end if;
   if (to_jsonb(new) - allowed) is distinct from (to_jsonb(old) - allowed) then
@@ -215,9 +215,16 @@ begin
      and (old.status::text, new.status::text) not in (('active','closed'),('closed','active'),('expired','active')) then
     raise exception 'invalid_status';
   end if;
-  if old.status = 'expired' then
+  -- H5: umur postingan mutlak <= 45 hari sejak dibuat
+  if old.status = 'expired' and new.status = 'active' then
+    -- pemulihan: nilai expires_at dari klien DIABAIKAN
     if old.hard_delete_at <= now() then raise exception 'too_late_to_restore'; end if;
-    if new.expires_at = old.expires_at then new.expires_at := now() + interval '7 days'; end if;
+    new.expires_at := least(now() + interval '7 days', old.created_at + interval '45 days');
+  elsif new.expires_at is distinct from old.expires_at then
+    -- perpanjangan manual tidak melewati created_at + 30 hari (+1 jam toleransi); post expired tidak boleh diubah
+    if old.status = 'expired' or new.expires_at > old.created_at + interval '30 days 1 hour' then
+      raise exception 'invalid_expiry';
+    end if;
   end if;
   if new.caption is distinct from old.caption then
     if old.created_at < now() - interval '24 hours' then raise exception 'edit_window_closed'; end if;
@@ -276,7 +283,7 @@ end $$;
 create trigger trg_a_notifications_guard before update on public.notifications
   for each row execute function public.trg_a_notifications_guard();
 
--- ---------- EXPIRY: hard_delete_at = expires_at + 15 hari ----------
+-- ---------- EXPIRY: posts = LEAST(expires_at + 15 hari, created_at + 45 hari); products = expires_at + 15 hari ----------
 create or replace function public.trg_b_set_expiry() returns trigger
 language plpgsql as $$
 begin
@@ -285,7 +292,11 @@ begin
        and (new.expires_at < now() + interval '1 hour' or new.expires_at > now() + interval '30 days 1 hour') then
       raise exception 'invalid_expiry';
     end if;
-    new.hard_delete_at := new.expires_at + interval '15 days';
+    if tg_table_name = 'posts' then
+      new.hard_delete_at := least(new.expires_at + interval '15 days', new.created_at + interval '45 days');
+    else
+      new.hard_delete_at := new.expires_at + interval '15 days';
+    end if;
   end if;
   return new;
 end $$;
@@ -338,6 +349,10 @@ begin
   p := coalesce(j ->> 'path', j -> 'meta' ->> 'path', j ->> 'avatar_path');
   if p is not null then
     insert into file_delete_queue (bucket, path) values (tg_argv[0], p);
+    if tg_table_name in ('post_images','product_images') then   -- thumbnail ikut dihapus (purge_files abaikan yg tidak ada)
+      insert into file_delete_queue (bucket, path)
+      values (tg_argv[0], regexp_replace(p, '\.(webp|jpg|png)$', '_t.\1'));
+    end if;
   end if;
   return old;
 end $$;
@@ -531,6 +546,7 @@ begin
       from profiles where id = tid;
   elsif t = 'message' then
     select * into m from messages where id = tid;
+    if not found then return null; end if;
     select jsonb_build_object('target', m.id, 'messages', coalesce(jsonb_agg(to_jsonb(x) order by x.created_at), '[]')) into j
       from (select id, sender_id, type, body, meta, created_at from messages
              where coalesce(dm_conversation_id, market_chat_id) = coalesce(m.dm_conversation_id, m.market_chat_id)
@@ -543,6 +559,18 @@ create or replace function public.trg_report_before_insert() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   perform public.rate_limit('report');
+  -- H7: pelapor pesan wajib anggota chat tempat pesan itu berada (laporan staf internal: reporter NULL, dilewati)
+  if new.target_type = 'message' and new.reporter_id is not null then
+    if not exists (select 1 from messages where id = new.target_id) then
+      raise exception 'target_not_found';
+    end if;
+    if not exists (select 1 from messages m
+                    where m.id = new.target_id
+                      and public.is_chat_member(case when m.dm_conversation_id is not null then 'dm' else 'market' end,
+                                                coalesce(m.dm_conversation_id, m.market_chat_id))) then
+      raise exception 'not_chat_member';
+    end if;
+  end if;
   new.snapshot := public.build_snapshot(new.target_type, new.target_id);
   if new.snapshot is null then raise exception 'target_not_found'; end if;
   new.target_user_id := case new.target_type
@@ -585,6 +613,7 @@ create trigger trg_report_after_insert after insert on public.reports
 create or replace function public.touch_last_login() returns void
 language plpgsql security definer set search_path = public as $$
 begin
+  perform set_config('wts.internal', '1', true);   -- tanpa ini guard profiles menolak last_login_at
   update profiles set last_login_at = now(), inactive_warned_at = null
    where id = auth.uid() and last_login_at < now() - interval '1 hour';
 end $$;
@@ -919,7 +948,7 @@ end $$;
 -- ----- Moderasi (staf) -----
 create or replace function public.moderate_action(p_report uuid, p_action text, p_note text default null)
 returns void language plpgsql security definer set search_path = public as $$
-declare r reports%rowtype; v_email text; v_until timestamptz;
+declare r reports%rowtype; v_email text; v_until timestamptz; v_n int;
 begin
   if not public.is_staff() then raise exception 'forbidden' using errcode = '42501'; end if;
   if p_action not in ('dismiss','hide','delete','warn','suspend_3','suspend_7','suspend_30','ban') then
@@ -929,17 +958,25 @@ begin
     raise exception 'admin_only' using errcode = '42501';
   end if;
   perform set_config('wts.internal', '1', true);
-  select * into r from reports where id = p_report for update;
-  if not found or r.status <> 'pending' then raise exception 'report_not_pending'; end if;
+
+  -- H6: moderasi bekerja per TARGET. Kunci semua laporan pending pada target yang sama
+  -- (urut id -> tanpa deadlock), jalankan aksi SEKALI, strike SEKALI, tutup semuanya.
+  select * into r from reports where id = p_report;
+  if not found then raise exception 'report_not_pending'; end if;
+  perform 1 from reports
+   where target_type = r.target_type and target_id = r.target_id and status = 'pending'
+   order by id for update;
+  select * into r from reports where id = p_report;      -- baca ulang setelah kunci didapat
+  if r.status <> 'pending' then raise exception 'report_not_pending'; end if;
 
   if p_action = 'dismiss' then
     if r.target_type = 'post' then
-      update posts set status = case when expires_at > now() then 'active' else 'expired' end
+      update posts set status = case when expires_at > now() then 'active'::post_status else 'expired'::post_status end
        where id = r.target_id and status = 'hidden';
     elsif r.target_type = 'comment' then
       update comments set status = 'active' where id = r.target_id and status = 'hidden';
     elsif r.target_type = 'product' then
-      update products set status = case when expires_at > now() then 'available' else 'expired' end
+      update products set status = case when expires_at > now() then 'available'::product_status else 'expired'::product_status end
        where id = r.target_id and status = 'hidden';
     end if;
   elsif p_action = 'delete' then
@@ -976,11 +1013,13 @@ begin
       jsonb_build_object('action', p_action, 'reason', r.reason, 'report_id', r.id));
   end if;
 
-  update reports set status = case when p_action = 'dismiss' then 'rejected' else 'resolved' end,
-         action = p_action, handled_by = auth.uid(), handled_at = now() where id = p_report;
+  update reports set status = case when p_action = 'dismiss' then 'rejected'::report_status else 'resolved'::report_status end,
+         action = p_action, handled_by = auth.uid(), handled_at = now()
+   where target_type = r.target_type and target_id = r.target_id and status = 'pending';
+  get diagnostics v_n = row_count;
   insert into audit_logs (actor_id, action, target_type, target_id, detail)
   values (auth.uid(), 'moderate:' || p_action, r.target_type::text, r.target_id::text,
-          jsonb_build_object('report_id', r.id, 'note', p_note));
+          jsonb_build_object('report_id', r.id, 'note', p_note, 'reports_closed', v_n));
 end $$;
 
 create or replace function public.admin_reveal_author(p_post uuid) returns uuid
@@ -1016,7 +1055,7 @@ select p.id,
   from posts p
   join profiles pr on pr.id = p.author_id
  where p.status in ('active','closed') and p.expires_at > now()
-   and public.is_active_user()
+   and (select public.is_active_user())
    and not exists (select 1 from blocks b
                     where (b.blocker_id = auth.uid() and b.blocked_id = p.author_id)
                        or (b.blocker_id = p.author_id and b.blocked_id = auth.uid()));
@@ -1037,7 +1076,7 @@ select c.id, c.post_id, c.parent_id, c.depth,
   join profiles pr on pr.id = c.author_id
  where c.status in ('active','deleted')
    and po.status in ('active','closed') and po.expires_at > now()
-   and public.is_active_user()
+   and (select public.is_active_user())
    and not exists (select 1 from blocks b
                     where (b.blocker_id = auth.uid() and b.blocked_id = c.author_id)
                        or (b.blocker_id = c.author_id and b.blocked_id = auth.uid()));
@@ -1048,4 +1087,12 @@ select p.id, p.username, p.avatar_path, p.prodi_id, pd.name as prodi_name, p.bio
        (select count(*) from ratings where ratee_id = p.id)                      as rating_count
   from profiles p
   left join prodi pd on pd.id = p.prodi_id
- where p.status <> 'banned' and public.is_active_user();
+ where p.status <> 'banned' and (select public.is_active_user());
+
+-- H2: staf membaca laporan lewat view ini (kolom lengkap + jumlah laporan per target).
+-- Pelapor biasa HANYA punya GRANT kolom aman pada tabel reports (lihat 0003).
+create or replace view public.reports_staff with (security_invoker = false) as
+select r.*,
+       count(*) over (partition by r.target_type, r.target_id) as report_count
+  from public.reports r
+ where (select public.is_staff());
