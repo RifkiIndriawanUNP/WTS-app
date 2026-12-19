@@ -184,7 +184,7 @@ create trigger trg_auth_email_guard
 -- ---------- GUARD KOLOM (lapis kedua setelah GRANT kolom) ----------
 create or replace function public.trg_a_profiles_guard() returns trigger
 language plpgsql as $$
-declare allowed text[] := array['username','prodi_id','bio','avatar_path','dm_privacy','notif_prefs'];   -- H3: username_changed_at diisi trigger, bukan klien
+declare allowed text[] := array['username','prodi_id','bio','avatar_path','banner_path','dm_privacy','notif_prefs'];   -- H3: username_changed_at diisi trigger, bukan klien
 begin
   if public.is_internal() then return new; end if;
   if (to_jsonb(new) - allowed) is distinct from (to_jsonb(old) - allowed) then
@@ -354,6 +354,9 @@ begin
       values (tg_argv[0], regexp_replace(p, '\.(webp|jpg|png)$', '_t.\1'));
     end if;
   end if;
+  if tg_table_name = 'profiles' and j ->> 'banner_path' is not null then   -- sampul profil ikut dihapus
+    insert into file_delete_queue (bucket, path) values (tg_argv[0], j ->> 'banner_path');
+  end if;
   return old;
 end $$;
 create trigger trg_q_post_images    after delete on public.post_images
@@ -371,9 +374,12 @@ begin
   if old.avatar_path is not null and new.avatar_path is distinct from old.avatar_path then
     insert into file_delete_queue (bucket, path) values ('avatars', old.avatar_path);
   end if;
+  if old.banner_path is not null and new.banner_path is distinct from old.banner_path then
+    insert into file_delete_queue (bucket, path) values ('avatars', old.banner_path);
+  end if;
   return new;
 end $$;
-create trigger trg_q_avatar_change after update of avatar_path on public.profiles
+create trigger trg_q_avatar_change after update of avatar_path, banner_path on public.profiles
   for each row execute function public.trg_q_avatar_change();
 
 -- ---------- VOTE & KOMENTAR ----------
@@ -426,13 +432,19 @@ language plpgsql security definer set search_path = public as $$
 declare par comments%rowtype;
 begin
   perform public.rate_limit('comment');
+  new.reply_to_id := null;                 -- hanya trigger yang boleh mengisi
   if new.parent_id is not null then
     select * into par from comments where id = new.parent_id;
     if not found or par.post_id <> new.post_id or par.status <> 'active' then
       raise exception 'invalid_parent';
     end if;
-    if par.depth >= 2 then raise exception 'max_depth'; end if;
-    new.depth := par.depth + 1;
+    new.reply_to_id := par.id;             -- orang yang dibalas (untuk tag @ & notifikasi)
+    if par.depth >= 2 then
+      new.parent_id := par.parent_id;      -- thread maksimal 3 tingkat: sejajar dengan yang dibalas
+      new.depth := 2;
+    else
+      new.depth := par.depth + 1;
+    end if;
   else
     new.depth := 0;
   end if;
@@ -452,8 +464,8 @@ begin
     if post_owner <> new.author_id then
       perform public.notify(post_owner, 'comment', jsonb_build_object('post_id', new.post_id, 'comment_id', new.id));
     end if;
-    if new.parent_id is not null then
-      select author_id into par_owner from comments where id = new.parent_id;
+    if new.reply_to_id is not null then
+      select author_id into par_owner from comments where id = new.reply_to_id;
       if par_owner <> new.author_id and par_owner is distinct from post_owner then
         perform public.notify(par_owner, 'reply', jsonb_build_object('post_id', new.post_id, 'comment_id', new.id));
       end if;
@@ -1070,10 +1082,15 @@ select c.id, c.post_id, c.parent_id, c.depth,
        case when c.status = 'deleted' then null else c.body end      as body,
        c.status, c.upvotes, c.downvotes, c.score, c.edited_at, c.created_at,
        (c.author_id = auth.uid())                                    as is_mine,
-       (select v.value from comment_votes v where v.comment_id = c.id and v.user_id = auth.uid()) as my_vote
+       (select v.value from comment_votes v where v.comment_id = c.id and v.user_id = auth.uid()) as my_vote,
+       c.reply_to_id,
+       case when rc.id is null or (po.is_anonymous and rc.author_id = po.author_id) then null else rpr.username end as reply_to_username,
+       coalesce(po.is_anonymous and rc.author_id = po.author_id, false) as reply_to_is_anonymous
   from comments c
   join posts po on po.id = c.post_id
   join profiles pr on pr.id = c.author_id
+  left join comments rc on rc.id = c.reply_to_id
+  left join profiles rpr on rpr.id = rc.author_id
  where c.status in ('active','deleted')
    and po.status in ('active','closed') and po.expires_at > now()
    and (select public.is_active_user())
@@ -1084,7 +1101,8 @@ select c.id, c.post_id, c.parent_id, c.depth,
 create or replace view public.profiles_public with (security_invoker = false) as
 select p.id, p.username, p.avatar_path, p.prodi_id, pd.name as prodi_name, p.bio, p.created_at, p.sold_total,
        (select round(avg(stars)::numeric, 1) from ratings where ratee_id = p.id) as rating_avg,
-       (select count(*) from ratings where ratee_id = p.id)                      as rating_count
+       (select count(*) from ratings where ratee_id = p.id)                      as rating_count,
+       p.banner_path
   from profiles p
   left join prodi pd on pd.id = p.prodi_id
  where p.status <> 'banned' and (select public.is_active_user());

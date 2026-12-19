@@ -40,6 +40,7 @@ class FakeProfileRepository implements ProfileRepository {
         prodiName: me.prodiName,
         bio: me.bio,
         avatarPath: me.avatarPath,
+        bannerPath: me.bannerPath,
         isOfficial: _dir.byUsername(me.username)?.isOfficial ?? false,
         role: me.role,
       );

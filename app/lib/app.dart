@@ -1,82 +1,71 @@
+// Aplikasi utama (dipakai main.dart). Router dan tema sama dengan preview.
+// Repository masih Fake*: ganti satu per satu di provider masing-masing
+// begitu implementasi Supabase-nya siap.
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
-import 'core/config/env.dart';
+import 'core/router/app_router.dart';
+import 'core/router/auth_guard.dart';
+import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/providers/auth_providers.dart';
+import 'shared/widgets/widgets.dart';
 
-class WtsApp extends StatelessWidget {
+class WtsApp extends ConsumerStatefulWidget {
   const WtsApp({super.key});
 
   @override
+  ConsumerState<WtsApp> createState() => _WtsAppState();
+}
+
+/// Memberi tahu router bahwa status login berubah (agar penjaga dijalankan
+/// ulang, mis. setelah keluar atau akun diblokir).
+class _AuthRefresh extends ChangeNotifier {
+  void ping() => notifyListeners();
+}
+
+class _WtsAppState extends ConsumerState<WtsApp> {
+  final _AuthRefresh _refresh = _AuthRefresh();
+  late final GoRouter _router = buildAppRouter(
+    refreshListenable: _refresh,
+    redirect: (context, state) =>
+        appAuthRedirect(ref.read(authControllerProvider), state),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(authControllerProvider, (prev, next) => _refresh.ping());
+  }
+
+  @override
+  void dispose() {
+    _refresh.dispose();
+    _router.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    // Tema gelap belum didukung (palet UI saat ini terang). Saklar "Mode
+    // gelap" di Pengaturan sudah menyimpan pilihan di appThemeModeProvider;
+    // sambungkan ke `themeMode` setelah palet gelap siap.
+    return MaterialApp.router(
       title: 'WTS',
-      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.indigo),
-      home: const SmokeTestScreen(),
-    );
-  }
-}
-
-/// Layar sementara untuk membuktikan: app -> Supabase -> database tersambung.
-/// Akan diganti router + layar sungguhan oleh Lead.
-class SmokeTestScreen extends StatefulWidget {
-  const SmokeTestScreen({super.key});
-
-  @override
-  State<SmokeTestScreen> createState() => _SmokeTestScreenState();
-}
-
-class _SmokeTestScreenState extends State<SmokeTestScreen> {
-  final _log = <String>[];
-  final _db = Supabase.instance.client;
-
-  void _add(String text) => setState(() => _log.add(text));
-
-  Future<void> _run() async {
-    setState(_log.clear);
-
-    try {
-      _add('ping: ${await _db.rpc('ping')}');
-    } catch (e) {
-      _add('ping GAGAL: $e');
-    }
-
-    if (Env.devLogin && _db.auth.currentSession == null) {
-      try {
-        await _db.auth.signInWithPassword(
-          email: 'dev1@nusaputra.ac.id',
-          password: 'Dev12345!',
-        );
-        _add('login dev1 OK');
-      } catch (e) {
-        _add('login GAGAL: $e');
-      }
-    }
-
-    try {
-      final tags = await _db
-          .from('tags')
-          .select('name')
-          .eq('scope', 'timeline');
-      _add('tag linimasa: ${tags.length} (harus 11)');
-      final posts = await _db.from('posts_public').select('id').limit(1);
-      _add('posts_public: OK (${posts.length} baris)');
-    } catch (e) {
-      _add('query GAGAL: $e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('WTS - uji koneksi')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          FilledButton(onPressed: _run, child: const Text('Jalankan uji')),
-          const SizedBox(height: 12),
-          for (final line in _log) Text(line),
-        ],
-      ),
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      themeMode: ThemeMode.light,
+      routerConfig: _router,
+      locale: const Locale('id', 'ID'),
+      supportedLocales: const [Locale('id', 'ID')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      builder: (context, child) =>
+          LiquidBackground(child: child ?? const SizedBox.shrink()),
     );
   }
 }

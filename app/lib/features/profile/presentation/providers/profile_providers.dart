@@ -1,15 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../auth/presentation/providers/auth_providers.dart';
-import '../../data/fake_profile_repository.dart';
+import '../../../../core/supabase/supabase_providers.dart';
+import '../../data/supabase_profile_repository.dart';
 import '../../data/profile_repository.dart';
 import '../../domain/public_profile.dart';
 
-/// Sementara repo palsu; ganti dengan implementasi Supabase saat integrasi.
+/// Online (Supabase). Preview memakai override berisi FakeProfileRepository.
 final profileRepositoryProvider = Provider<ProfileRepository>(
-  (ref) => FakeProfileRepository(
-    currentUser: () => ref.read(authControllerProvider).user,
-  ),
+  (ref) => SupabaseProfileRepository(ref.watch(supabaseProvider)),
 );
 
 /// Profil pengguna lain menurut username. Dimuat ulang dengan `ref.invalidate`.

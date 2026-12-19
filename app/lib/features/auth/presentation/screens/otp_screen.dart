@@ -148,7 +148,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         context.go(AuthRoutes.setupProfile);
       case VerifyOutcome.invalidCode:
         setState(() {
-          _error = 'Kode salah. Sisa percobaan: ${result.attemptsLeft}';
+          _error = result.attemptsLeft == null
+              ? 'Kode salah atau sudah kedaluwarsa.'
+              : 'Kode salah. Sisa percobaan: ${result.attemptsLeft}';
           _code.clear();
         });
       case VerifyOutcome.expired:

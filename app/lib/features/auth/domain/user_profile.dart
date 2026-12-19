@@ -19,6 +19,7 @@ class UserProfile {
     this.displayName,
     this.angkatan,
     this.avatarPath,
+    this.bannerPath,
     this.bio,
     this.role = UserRole.user,
     this.status = AccountStatus.active,
@@ -41,6 +42,9 @@ class UserProfile {
   /// Tahun angkatan, mis. 2022.
   final int? angkatan;
   final String? avatarPath;
+
+  /// Sampul profil (opsional, rasio 2:1).
+  final String? bannerPath;
   final String? bio;
   final UserRole role;
   final AccountStatus status;
@@ -82,6 +86,7 @@ class UserProfile {
     'displayName': displayName,
     'angkatan': angkatan,
     'avatarPath': avatarPath,
+    'bannerPath': bannerPath,
     'bio': bio,
     'role': role.name,
     'status': status.name,
@@ -102,6 +107,7 @@ class UserProfile {
       displayName: json['displayName'] as String?,
       angkatan: json['angkatan'] as int?,
       avatarPath: json['avatarPath'] as String?,
+      bannerPath: json['bannerPath'] as String?,
       bio: json['bio'] as String?,
       role: UserRole.values.firstWhere(
         (r) => r.name == json['role'],

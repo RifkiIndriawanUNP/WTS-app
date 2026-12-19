@@ -2,14 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/validators.dart';
 import '../../data/auth_repository.dart';
-import '../../data/fake_auth_repository.dart';
+import '../../../../core/supabase/supabase_providers.dart';
+import '../../data/supabase_auth_repository.dart';
 import '../../domain/account_restriction.dart';
 import '../../domain/user_profile.dart';
 
-/// Ganti isi provider ini dengan implementasi Supabase saat backend siap.
-/// Preview/tes memakai `authRepositoryProvider.overrideWithValue(...)`.
+/// Online (Supabase). Preview/tes memakai `authRepositoryProvider.overrideWithValue(FakeAuthRepository())`.
 final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => FakeAuthRepository(),
+  (ref) => SupabaseAuthRepository(ref.watch(supabaseProvider)),
 );
 
 enum AuthStatus { unknown, signedOut, signedIn }
@@ -143,6 +143,19 @@ class AuthController extends Notifier<AuthState> {
       prodiId: prodiId,
       bio: bio,
       avatarPath: avatarPath,
+    );
+    state = AuthState(status: AuthStatus.signedIn, user: user);
+    return user;
+  }
+
+  Future<UserProfile> setBanner(String? bannerPath) async {
+    final current = state.user;
+    if (current == null) {
+      throw const AuthException('Silakan masuk dulu', code: 'not_found');
+    }
+    final user = await _repo.setBanner(
+      email: current.email,
+      bannerPath: bannerPath,
     );
     state = AuthState(status: AuthStatus.signedIn, user: user);
     return user;
