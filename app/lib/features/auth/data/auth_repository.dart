@@ -45,6 +45,9 @@ class VerifyResult {
 /// Untuk Supabase: login Google TIDAK dipakai (kontrak hanya email OTP).
 /// Tombol Google di UI hanyalah simulasi lokal dan dihapus saat integrasi.
 abstract class AuthRepository {
+  /// Tombol "Lanjut dengan Google" hanya tampil bila true (hanya mode lokal).
+  bool get supportsGoogle;
+
   Future<UserProfile?> restoreSession();
 
   Future<void> sendOtp(String email);
@@ -78,6 +81,10 @@ abstract class AuthRepository {
     String? bio,
     String? avatarPath,
   });
+
+  /// Atur sampul profil. [bannerPath] null = hapus; path lokal = unggah;
+  /// URL (sudah tersimpan) = tidak berubah.
+  Future<UserProfile> setBanner({required String email, String? bannerPath});
 
   /// Menghapus akun (RPC delete_my_account). Mendaftar ulang dengan email
   /// yang sama menghasilkan akun baru.

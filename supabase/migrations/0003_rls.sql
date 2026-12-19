@@ -24,7 +24,7 @@ grant select on public.profiles to authenticated;
 -- H4: klien hanya boleh mengisi kolom ini saat membuat profil (angkatan ditambah di 0006)
 grant insert (id, username, prodi_id, bio, avatar_path, dm_privacy, notif_prefs) on public.profiles to authenticated;
 -- H3: username_changed_at TIDAK boleh diubah klien (diisi trigger)
-grant update (username, prodi_id, bio, avatar_path, dm_privacy, notif_prefs)
+grant update (username, prodi_id, bio, avatar_path, banner_path, dm_privacy, notif_prefs)
   on public.profiles to authenticated;
 
 grant select, delete on public.posts to authenticated;

@@ -245,17 +245,17 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
       if (source == ImageSource.camera || remaining == 1) {
         final one = await picker.pickImage(
           source: source,
-          maxWidth: 1080,
-          maxHeight: 1080,
-          imageQuality: 70,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 92,
         );
         picked = one == null ? [] : [one];
       } else {
         picked = await picker.pickMultiImage(
           limit: remaining,
-          maxWidth: 1080,
-          maxHeight: 1080,
-          imageQuality: 70,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 92,
         );
       }
       if (!mounted || picked.isEmpty) {

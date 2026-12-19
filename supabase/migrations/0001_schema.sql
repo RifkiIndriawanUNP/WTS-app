@@ -58,7 +58,8 @@ create table public.profiles (
   username           text not null unique check (username ~ '^[a-z0-9_]{3,20}$'),
   prodi_id           smallint references public.prodi(id) on delete set null,
   bio                text check (char_length(bio) <= 160),
-  avatar_path        text,
+  avatar_path        text check (avatar_path is null or avatar_path like id::text || '/%'),   -- hanya folder milik sendiri
+  banner_path        text check (banner_path is null or banner_path like id::text || '/%'),
   role               user_role not null default 'user',
   status             account_status not null default 'active',
   suspended_until    timestamptz,
@@ -124,6 +125,7 @@ create table public.comments (
   post_id    uuid not null references public.posts(id) on delete cascade,
   author_id  uuid not null references public.profiles(id) on delete cascade,
   parent_id  uuid references public.comments(id) on delete cascade,
+  reply_to_id uuid references public.comments(id) on delete set null,   -- komentar yang SEBENARNYA dibalas (diisi trigger, bukan klien)
   depth      smallint not null default 0 check (depth between 0 and 2),
   body       text not null check (char_length(body) between 1 and 1000),
   status     comment_status not null default 'active',

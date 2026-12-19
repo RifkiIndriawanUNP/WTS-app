@@ -20,6 +20,7 @@ import '../../domain/public_profile.dart';
 import '../providers/profile_providers.dart';
 import '../../../../core/router/nav_collapse.dart';
 import '../widgets/avatar_picker.dart';
+import '../widgets/banner_picker.dart';
 import '../widgets/profile_content.dart';
 import '../widgets/profile_header.dart';
 import '../widgets/profile_tab_bar.dart';
@@ -317,6 +318,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _setBanner() async {
+    final me = _me;
+    if (me == null) {
+      return;
+    }
+    final pick = await pickBanner(context, canRemove: me.bannerPath != null);
+    if (pick == null || !mounted) {
+      return;
+    }
+    try {
+      await ref.read(authControllerProvider.notifier).setBanner(pick.path);
+      if (mounted) {
+        _snack(pick.path == null ? 'Sampul dihapus' : 'Sampul diperbarui');
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        _snack(e.message);
+      }
+    }
+  }
+
   void _openSettings() {
     Navigator.of(context)
         .push<void>(MaterialPageRoute(builder: (_) => const SettingsScreen()));
@@ -382,6 +404,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     prodiName: me.prodiName,
     bio: me.bio,
     avatarPath: me.avatarPath,
+    bannerPath: me.bannerPath,
   );
 
   @override
@@ -448,6 +471,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             savedCountLabel: savedCountLabel,
             onBack: () => Navigator.of(context).maybePop(),
             onSetPhoto: _setPhoto,
+            onSetBanner: _setBanner,
             onEditInfo: _editInfo,
             onSettings: _openSettings,
             onShare: () => showShareProfileSheet(context, profile: profile),

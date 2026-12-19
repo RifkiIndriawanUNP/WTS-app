@@ -516,11 +516,24 @@ class _CommentRowState extends State<_CommentRow> {
                       color: HomeColors.muted,
                     ).copyWith(fontStyle: FontStyle.italic),
                   )
-                else
+                else ...[
+                  if (c.replyToLabel != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        'Membalas ${c.replyToLabel}',
+                        style: HomeText.s(
+                          12.5,
+                          weight: FontWeight.w600,
+                          color: HomeColors.blue,
+                        ),
+                      ),
+                    ),
                   LinkifiedText(
                     c.body ?? '',
                     style: HomeText.s(14, height: 1.4),
                   ),
+                ],
                 if (!c.isDeleted)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),

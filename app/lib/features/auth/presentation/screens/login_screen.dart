@@ -186,21 +186,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 30),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 41),
-                  child: _OrDivider(),
-                ),
-                const SizedBox(height: 15),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 31),
-                  child: AuthPrimaryButton(
-                    label: 'Lanjut dengan Google',
-                    leading: const GoogleMark(),
-                    loading: _googleLoading,
-                    onPressed: _sending ? null : _continueWithGoogle,
+                if (ref.watch(authRepositoryProvider).supportsGoogle) ...[
+                  const SizedBox(height: 30),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 41),
+                    child: _OrDivider(),
                   ),
-                ),
+                  const SizedBox(height: 15),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 31),
+                    child: AuthPrimaryButton(
+                      label: 'Lanjut dengan Google',
+                      leading: const GoogleMark(),
+                      loading: _googleLoading,
+                      onPressed: _sending ? null : _continueWithGoogle,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 31),

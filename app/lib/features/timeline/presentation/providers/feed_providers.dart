@@ -1,17 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../auth/presentation/providers/auth_providers.dart';
-import '../../data/fake_post_repository.dart';
+import '../../../../core/supabase/supabase_providers.dart';
+import '../../data/supabase_post_repository.dart';
 import '../../data/post_repository.dart';
 import '../../domain/post.dart';
 import '../../domain/post_filter.dart';
 
-/// Ganti isi provider ini dengan implementasi Supabase saat backend siap.
-/// Preview/tes memakai `postRepositoryProvider.overrideWithValue(...)`.
+/// Online (Supabase). Preview/tes memakai `postRepositoryProvider.overrideWith(...)` berisi FakePostRepository.
 final postRepositoryProvider = Provider<PostRepository>(
-  (ref) => FakePostRepository(
-    currentUser: () => ref.read(authControllerProvider).user,
-  ),
+  (ref) => SupabasePostRepository(ref.watch(supabaseProvider)),
 );
 
 final timelineTagsProvider = FutureProvider<List<PostTag>>(

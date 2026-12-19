@@ -59,6 +59,9 @@ class FakeAuthRepository implements AuthRepository {
   static const String _adminEmail = 'admin@nusaputra.ac.id';
   static const String _modEmail = 'mod@nusaputra.ac.id';
 
+  @override
+  bool get supportsGoogle => true;
+
   final Map<String, _OtpEntry> _otps = {};
 
   Future<void> _delay([Duration? d]) => Future<void>.delayed(d ?? latency);
@@ -371,12 +374,32 @@ class FakeAuthRepository implements AuthRepository {
       displayName: current.displayName,
       angkatan: current.angkatan,
       avatarPath: avatarPath,
+      bannerPath: current.bannerPath,
       bio: cleanBio.isEmpty ? null : cleanBio,
       usernameChangedAt: usernameChangedAt,
     );
     users[e] = updated.toJson();
     await _saveUsers(users);
     return updated;
+  }
+
+  @override
+  Future<UserProfile> setBanner({
+    required String email,
+    String? bannerPath,
+  }) async {
+    await _delay();
+    final e = Validators.normalizeEmail(email);
+    final users = await _loadUsers();
+    final raw = users[e];
+    if (raw == null) {
+      throw const AuthException('Akun tidak ditemukan', code: 'not_found');
+    }
+    final json = Map<String, dynamic>.from(raw as Map)
+      ..['bannerPath'] = bannerPath;
+    users[e] = json;
+    await _saveUsers(users);
+    return UserProfile.fromJson(json);
   }
 
   @override
