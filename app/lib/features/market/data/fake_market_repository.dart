@@ -4,6 +4,7 @@ import 'package:wts/dummy/dummy.dart';
 import 'package:wts/features/auth/domain/user_profile.dart';
 import 'package:wts/features/market/domain/market_repository.dart';
 import 'package:wts/features/market/domain/product.dart';
+import 'package:wts/features/market/domain/product_query.dart';
 
 /// Market palsu (memori). Barang contoh dari `lib/dummy/dummy_market.dart`:
 /// penjualnya akun yang sama dengan Home & Profil. Status moderasi (bisu,
@@ -40,6 +41,41 @@ class FakeMarketRepository implements MarketRepository {
   @override
   Stream<List<Product>> watchProducts() =>
       _store.watch(_snapshot, initialDelay: const Duration(milliseconds: 600));
+
+  @override
+  Future<ProductPage> fetchPage(ProductQuery q) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    var list = _snapshot();
+    final seller = q.sellerUsername;
+    if (seller != null) {
+      final acc = _dir.byUsername(seller);
+      list = [
+        for (final p in list)
+          if (acc != null && p.sellerId == acc.id) p,
+      ];
+    }
+    final all = applyMarketFilter(
+      list,
+      q.filter,
+      saved: q.savedIds,
+      meId: q.meId,
+    );
+    final start = q.offset.clamp(0, all.length).toInt();
+    final end = (q.offset + q.limit).clamp(0, all.length).toInt();
+    return ProductPage(items: all.sublist(start, end), hasMore: end < all.length);
+  }
+
+  @override
+  Future<Product?> fetchProduct(String id) async {
+    final p = findById(id);
+    return (p == null || p.hidden) ? null : p;
+  }
+
+  @override
+  Future<Set<String>?> fetchSavedIds() async => null; // simpanan palsu: provider lokal
+
+  @override
+  Future<void> setSaved(String id, bool saved) async {}
 
   @override
   Product? findById(String id) {
@@ -84,6 +120,7 @@ class FakeMarketRepository implements MarketRepository {
       rentUnit: input.rentUnit,
       deposit: input.deposit,
       defectNote: input.defectNote,
+      usageNote: input.usageNote,
       negotiable: input.negotiable,
       imageCount: count,
       imageUrls: input.imageUrls,

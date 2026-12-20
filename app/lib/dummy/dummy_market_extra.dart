@@ -35,7 +35,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     description:
         'Satu paket isi 5 sensor, belum pernah dipakai. Cocok untuk tugas robot penghindar halangan.',
     ageHours: 14,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm19',
@@ -81,7 +81,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     ],
     defect: 'Port micro USB agak longgar.',
     ageHours: 60,
-    meetingPoint: 'Taman Kampus',
+    meetingPoint: 'Dekat Pos Satpam',
   ),
   DummyProduct(
     id: 'm22',
@@ -111,7 +111,7 @@ const List<DummyProduct> kExtraDummyProducts = [
       'https://picsum.photos/seed/wts-m23-2/800/600',
     ],
     ageHours: 75,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm24',
@@ -185,7 +185,7 @@ const List<DummyProduct> kExtraDummyProducts = [
       'https://picsum.photos/seed/wts-m28-3/800/800',
     ],
     ageHours: 47,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm29',
@@ -235,7 +235,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     id: 'm32',
     title: 'Jas Lab Lengan Panjang Ukuran S',
     price: 55000,
-    category: 'Jas Lab',
+    category: 'Pakaian/Almamater',
     seller: 'nadia_putri',
     imageUrls: [
       'https://picsum.photos/seed/wts-m32-1/800/800',
@@ -243,13 +243,13 @@ const List<DummyProduct> kExtraDummyProducts = [
     ],
     defect: 'Ada noda tinta kecil di saku.',
     ageHours: 52,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm33',
     title: 'Jas Lab Ukuran XL Bonus Name Tag',
     price: 65000,
-    category: 'Jas Lab',
+    category: 'Pakaian/Almamater',
     seller: 'reza_firmansyah',
     imageUrls: [
       'https://picsum.photos/seed/wts-m33-1/800/800',
@@ -361,7 +361,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     description:
         'Dua port USB-A dan satu USB-C. Awet, sudah dipakai kira-kira enam bulan.',
     ageHours: 23,
-    meetingPoint: 'Taman Kampus',
+    meetingPoint: 'Dekat Pos Satpam',
   ),
   DummyProduct(
     id: 'm41',
@@ -388,7 +388,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     ],
     ageHours: 37,
     negotiable: false,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm43',
@@ -409,7 +409,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     description:
         'Cocok untuk dokumentasi acara dan tugas fotografi. Termasuk baterai cadangan dan kartu memori 64GB.',
     ageHours: 30,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm44',
@@ -425,7 +425,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     rentUnit: 'hari',
     deposit: 50000,
     ageHours: 31,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm45',
@@ -444,7 +444,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     description:
         'Resolusi 1080p, termasuk kabel HDMI dan layar lipat. Ambil dan kembalikan di sekretariat himpunan.',
     ageHours: 48,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm46',
@@ -463,13 +463,13 @@ const List<DummyProduct> kExtraDummyProducts = [
     description:
         'Untuk acara outdoor skala kecil, baterai tahan sekitar 6 jam.',
     ageHours: 64,
-    meetingPoint: 'Masjid Kampus',
+    meetingPoint: 'Dekat Pos Satpam',
   ),
   DummyProduct(
     id: 'm47',
     title: 'Set Cat Air 24 Warna + 3 Kuas',
     price: 60000,
-    category: 'Alat Tulis/Gambar',
+    category: 'ATK',
     seller: 'dina_kamila',
     imageUrls: [
       'https://picsum.photos/seed/wts-m47-1/800/800',
@@ -484,7 +484,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     id: 'm48',
     title: 'Meja Gambar A3 Lipat Pakai Lampu',
     price: 180000,
-    category: 'Alat Tulis/Gambar',
+    category: 'ATK',
     seller: 'putri_ayu',
     imageUrls: [
       'https://picsum.photos/seed/wts-m48-1/800/800',
@@ -495,13 +495,13 @@ const List<DummyProduct> kExtraDummyProducts = [
     description:
         'Kemiringan bisa diatur, ringan dibawa ke kampus. Lampu LED masih terang.',
     ageHours: 58,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm49',
     title: 'Pensil Warna 48 Warna Tanpa Isi Hilang',
     price: 95000,
-    category: 'Alat Tulis/Gambar',
+    category: 'ATK',
     seller: 'putri_ayu',
     imageUrls: [
       'https://picsum.photos/seed/wts-m49-1/800/800',
@@ -514,7 +514,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     id: 'm50',
     title: 'Kertas Sketsa A3 isi 50 Lembar',
     price: 45000,
-    category: 'Alat Tulis/Gambar',
+    category: 'ATK',
     seller: 'kopma_np',
     imageUrls: [
       'https://picsum.photos/seed/wts-m50-1/800/800',
@@ -529,7 +529,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     id: 'm51',
     title: 'Papan Dada A3 + Penggaris T',
     price: 55000,
-    category: 'Alat Tulis/Gambar',
+    category: 'ATK',
     seller: 'dina_kamila',
     imageUrls: [
       'https://picsum.photos/seed/wts-m51-1/800/800',
@@ -634,7 +634,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     ],
     defect: 'Ada bekas jahitan di lengan kanan.',
     ageHours: 46,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm59',
@@ -661,7 +661,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     condition: ItemCondition.brandNew,
     ageHours: 110,
     negotiable: false,
-    meetingPoint: 'Masjid Kampus',
+    meetingPoint: 'Dekat Pos Satpam',
   ),
   DummyProduct(
     id: 'm61',
@@ -679,7 +679,7 @@ const List<DummyProduct> kExtraDummyProducts = [
         'Bahan fleece tebal, tersedia ukuran M sampai XXL. Pemesanan sampai akhir bulan.',
     ageHours: 16,
     negotiable: false,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm62',
@@ -744,7 +744,7 @@ const List<DummyProduct> kExtraDummyProducts = [
     description:
         'Senar baru diganti, suara masih bagus. Termasuk capo dan 3 pick.',
     ageHours: 53,
-    meetingPoint: 'Taman Kampus',
+    meetingPoint: 'Dekat Pos Satpam',
   ),
   DummyProduct(
     id: 'm66',

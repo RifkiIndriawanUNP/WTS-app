@@ -11,8 +11,13 @@ import 'package:wts/shared/widgets/soft_ui.dart';
 import 'package:wts/features/market/presentation/product_card.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
 
-const _kTabs = <String>['Semua', 'Jual', 'Sewa'];
-const _kTabTypes = <ListingType?>[null, ListingType.sell, ListingType.rent];
+const _kTabs = <String>['Semua', 'Jual', 'Sewa', 'Gratis'];
+const _kTabTypes = <ListingType?>[
+  null,
+  ListingType.sell,
+  ListingType.rent,
+  ListingType.free,
+];
 
 /// Pencarian Market: riwayat & populer -> saran saat mengetik -> hasil.
 class MarketSearchPage extends ConsumerStatefulWidget {
@@ -469,6 +474,9 @@ class _Results extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final filter = ref.watch(searchFilterProvider);
     final results = ref.watch(searchResultsProvider);
+    final hasMore = ref.watch(
+      searchFeedProvider.select((a) => a.value?.hasMore ?? false),
+    );
     final tab = _kTabTypes.indexOf(filter.type).clamp(0, _kTabs.length - 1);
     final bottom = MediaQuery.paddingOf(context).bottom;
 
@@ -490,7 +498,7 @@ class _Results extends ConsumerWidget {
           child: results.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => ErrorState(
-              onRetry: () => ref.invalidate(productsProvider),
+              onRetry: () => ref.invalidate(searchFeedProvider),
             ),
             data: (list) {
               if (list.isEmpty) {
@@ -500,13 +508,21 @@ class _Results extends ConsumerWidget {
                   message: 'Coba kata kunci lain atau ubah filter.',
                 );
               }
-              return CustomScrollView(
+              return NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n.metrics.axis == Axis.vertical &&
+                      n.metrics.extentAfter < 700) {
+                    ref.read(searchFeedProvider.notifier).loadMore();
+                  }
+                  return false;
+                },
+                child: CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                       child: Text(
-                        '${list.length} barang',
+                        hasMore ? '${list.length}+ barang' : '${list.length} barang',
                         style: mt(
                           size: 13,
                           weight: FontWeight.w500,
@@ -538,6 +554,7 @@ class _Results extends ConsumerWidget {
                     ),
                   ),
                 ],
+                ),
               );
             },
           ),

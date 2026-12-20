@@ -506,6 +506,8 @@ ListingStyle listingStyleOf(ListingType t) {
       return const ListingStyle(Color(0xFFFFE8DA), Color(0xFF9A3412), MC.orange);
     case ListingType.rent:
       return const ListingStyle(Color(0xFFFEF3C7), Color(0xFF92400E), MC.orange);
+    case ListingType.free:
+      return const ListingStyle(Color(0xFFDCFCE7), Color(0xFF166534), Color(0xFF16A34A));
   }
 }
 
@@ -525,7 +527,9 @@ class ListingPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
-        type == ListingType.rent ? 'Sewa' : 'Jual',
+        type == ListingType.rent
+            ? 'Sewa'
+            : (type == ListingType.free ? 'Gratis' : 'Jual'),
         style: mt(size: 11, weight: FontWeight.w700, color: s.fg),
       ),
     );
@@ -573,12 +577,16 @@ class ProductMedia extends StatelessWidget {
     this.index = 0,
     this.circle = 64,
     this.iconSize = 28,
+    this.thumb = false,
   });
 
   final Product product;
   final int index;
   final double circle;
   final double iconSize;
+
+  /// Pakai thumbnail (grid/daftar) bila ada, bukan gambar penuh.
+  final bool thumb;
 
   @override
   Widget build(BuildContext context) {
@@ -590,9 +598,12 @@ class ProductMedia extends StatelessWidget {
         errorBuilder: (_, _, _) => placeholder,
       );
     }
-    if (index < product.imageUrls.length && product.imageUrls[index].isNotEmpty) {
+    final urls = thumb && product.thumbUrls.length == product.imageUrls.length
+        ? product.thumbUrls
+        : product.imageUrls;
+    if (index < urls.length && urls[index].isNotEmpty) {
       return Image.network(
-        product.imageUrls[index],
+        urls[index],
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => placeholder,
       );

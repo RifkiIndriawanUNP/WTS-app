@@ -9,8 +9,13 @@ import 'package:wts/shared/widgets/soft_ui.dart';
 import 'package:wts/shared/models/app_user.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
 
-const _kTabs = <String>['Semua', 'Jual', 'Sewa'];
-const _kTabTypes = <ListingType?>[null, ListingType.sell, ListingType.rent];
+const _kTabs = <String>['Semua', 'Jual', 'Sewa', 'Gratis'];
+const _kTabTypes = <ListingType?>[
+  null,
+  ListingType.sell,
+  ListingType.rent,
+  ListingType.free,
+];
 
 /// Halaman "Favorit": daftar produk yang disimpan, geser untuk menghapus.
 class FavoritesPage extends ConsumerStatefulWidget {
@@ -47,8 +52,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             Expanded(
               child: async.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) =>
-                    ErrorState(onRetry: () => ref.invalidate(productsProvider)),
+                error: (e, _) => ErrorState(
+                  onRetry: () => ref.invalidate(favoritesLoadProvider),
+                ),
                 data: (all) {
                   final type = _kTabTypes[_tab];
                   final list = type == null
@@ -149,7 +155,7 @@ class _FavoriteTile extends StatelessWidget {
       final st = listingStyleOf(p.listingType);
       tagBg = st.bg;
       tagFg = st.fg;
-      tag = p.isRent ? 'SEWA' : 'JUAL';
+      tag = p.isRent ? 'SEWA' : (p.isFree ? 'GRATIS' : 'JUAL');
     }
 
     return Container(
@@ -184,7 +190,7 @@ class _FavoriteTile extends StatelessWidget {
                               Colors.transparent,
                               BlendMode.dst,
                             ),
-                      child: ProductMedia(product: p, circle: 34, iconSize: 22),
+                      child: ProductMedia(product: p, circle: 34, iconSize: 22, thumb: true),
                     ),
                   ),
                 ),

@@ -32,6 +32,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
   final _price = TextEditingController();
   final _deposit = TextEditingController();
   final _defect = TextEditingController();
+  final _usage = TextEditingController();
 
   int _step = 0;
   ListingType _type = ListingType.sell;
@@ -49,6 +50,11 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
 
   int get _photos => _selectedPhotos.length;
   bool get _isRent => _type == ListingType.rent;
+  bool get _isFree => _type == ListingType.free;
+
+  /// Jasa: tidak ada kondisi baru/bekas dan tidak ada kekurangan barang.
+  bool get _isService => _category == 'Jasa';
+  bool get _isUsed => !_isService && _condition == ItemCondition.used;
 
   @override
   void dispose() {
@@ -57,6 +63,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
     _price.dispose();
     _deposit.dispose();
     _defect.dispose();
+    _usage.dispose();
     super.dispose();
   }
 
@@ -71,12 +78,19 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
       if (remaining == 1) {
         final one = await _picker.pickImage(
           source: ImageSource.gallery,
-          imageQuality: 85,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 92,
         );
         if (one != null) files.add(one);
       } else {
         files.addAll(
-          await _picker.pickMultiImage(imageQuality: 85, limit: remaining),
+          await _picker.pickMultiImage(
+            maxWidth: 1600,
+            maxHeight: 1600,
+            imageQuality: 92,
+            limit: remaining,
+          ),
         );
       }
       if (!mounted || files.isEmpty) return;
@@ -109,6 +123,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
   }
 
   String? get _priceError {
+    if (_isFree) return null;
     final v = parseRupiah(_price.text);
     if (v == null || v <= 0) return 'Harga wajib diisi';
     if (v > 100000000) return 'Maksimal Rp100.000.000';
@@ -116,7 +131,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
   }
 
   String? get _defectError {
-    if (_condition == ItemCondition.used && _defect.text.trim().isEmpty) {
+    if (_isUsed && _defect.text.trim().isEmpty) {
       return 'Kekurangan barang second wajib diisi';
     }
     return null;
@@ -154,25 +169,26 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
             NewProductInput(
               title: _title.text.trim(),
               description: _desc.text.trim(),
-              price: parseRupiah(_price.text)!,
+              price: _isFree ? 0 : parseRupiah(_price.text)!,
               listingType: _type,
-              condition: _condition,
+              condition: _isService ? ItemCondition.brandNew : _condition,
               category: _category,
               meetingPoint: _meetingPoint,
               imageCount: _photos,
               photoBytesList: List<Uint8List>.from(_selectedPhotos),
               rentUnit: _isRent ? _rentUnit : null,
               deposit: _isRent ? parseRupiah(_deposit.text) : null,
-              defectNote: _condition == ItemCondition.used
-                  ? _defect.text.trim()
-                  : null,
-              negotiable: _negotiable,
+              defectNote: _isUsed ? _defect.text.trim() : null,
+              usageNote: _usage.text.trim().isEmpty ? null : _usage.text.trim(),
+              negotiable: _isFree ? false : _negotiable,
             ),
           );
     });
     if (!mounted) return;
     setState(() => _saving = false);
     if (created != null) {
+      ref.invalidate(marketFeedProvider);
+      ref.invalidate(searchFeedProvider);
       context.pop();
       showSnack(context, 'Barang berhasil diposting.');
     }
@@ -261,6 +277,14 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
                     horizontal: 26,
                     onTap: () => setState(() => _type = ListingType.rent),
                   ),
+                  ChoicePill(
+                    label: 'Gratis',
+                    selected: _type == ListingType.free,
+                    filled: true,
+                    shadow: true,
+                    horizontal: 26,
+                    onTap: () => setState(() => _type = ListingType.free),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -288,16 +312,18 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
                 ],
               ),
               const SizedBox(height: 16),
-              _label('Kondisi'),
-              PillSegmented(
-                labels: const ['Bekas', 'Baru'],
-                index: _condition == ItemCondition.used ? 0 : 1,
-                onChanged: (i) => setState(
-                  () => _condition =
-                      i == 0 ? ItemCondition.used : ItemCondition.brandNew,
+              if (!_isService) ...[
+                _label('Kondisi'),
+                PillSegmented(
+                  labels: const ['Bekas', 'Baru'],
+                  index: _condition == ItemCondition.used ? 0 : 1,
+                  onChanged: (i) => setState(
+                    () => _condition =
+                        i == 0 ? ItemCondition.used : ItemCondition.brandNew,
+                  ),
                 ),
-              ),
-              if (_condition == ItemCondition.used) ...[
+              ],
+              if (_isUsed) ...[
                 const SizedBox(height: 16),
                 _label('Kekurangan barang'),
                 _input(
@@ -306,6 +332,13 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
                   minLines: 2,
                   maxLines: 2,
                   errorText: _submitted ? _defectError : null,
+                ),
+                const SizedBox(height: 16),
+                _label('Catatan pemakaian (opsional)'),
+                _input(
+                  _usage,
+                  hint: 'mis. Dipakai 1 semester',
+                  maxLength: 100,
                 ),
               ],
             ],
@@ -368,6 +401,16 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
       children: [
+        if (_isFree)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              'Barang gratis: tanpa harga dan tidak bisa ditawar. '
+              'Peminat cukup meminta barang lewat chat.',
+              style: mt(size: 12.5, weight: FontWeight.w500, color: MC.slate),
+            ),
+          ),
+        if (!_isFree) ...[
         _label(_isRent ? 'Harga sewa' : 'Harga jual'),
         Row(
           children: [
@@ -392,6 +435,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
             ],
           ],
         ),
+        ],
         if (_isRent && priceValue != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 0, 0),
@@ -411,6 +455,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
             formatters: [RupiahInputFormatter()],
           ),
         ],
+        if (!_isFree) ...[
         const SizedBox(height: 16),
         _label('Penawaran'),
         PillSegmented(
@@ -427,6 +472,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
             style: mt(size: 12, weight: FontWeight.w500, color: MC.slate),
           ),
         ),
+        ],
         const SizedBox(height: 16),
         _label('Deskripsi'),
         _input(

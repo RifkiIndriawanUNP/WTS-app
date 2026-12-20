@@ -249,6 +249,7 @@ class ProductPhotoView extends StatelessWidget {
       case 'Elektronik':
         return FeatureIcons.devices;
       case 'Alat Tulis/Gambar':
+      case 'ATK':
         return FeatureIcons.draw;
       case 'Perlengkapan Kos':
         return FeatureIcons.chair;

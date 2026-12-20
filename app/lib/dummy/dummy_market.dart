@@ -73,11 +73,11 @@ const List<DummyProduct> kDummyProducts = [
     id: 'm2',
     title: 'Jas Lab Fakultas Teknik Ukuran L',
     price: 60000,
-    category: 'Jas Lab',
+    category: 'Pakaian/Almamater',
     seller: 'maya_lestari',
     imageUrls: ['https://images.unsplash.com/photo-1584556812952-905ffd0c611a$_u'],
     defect: 'Ada noda kecil di lengan kiri.',
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
     images: 2,
     ageHours: 8,
   ),
@@ -135,7 +135,7 @@ const List<DummyProduct> kDummyProducts = [
         'Disewakan oleh panitia acara yang sering dipakai kegiatan.',
     images: 3,
     ageHours: 40,
-    meetingPoint: 'Taman Kampus',
+    meetingPoint: 'Dekat Pos Satpam',
   ),
   // Barang yang dilaporkan penipuan (kasus moderasi `product:m7`): sudah
   // disembunyikan otomatis, tampil lagi bila laporan diabaikan.
@@ -206,7 +206,7 @@ const List<DummyProduct> kDummyProducts = [
     id: 'm12',
     title: 'Pen Tablet Gambar Wacom One (Second)',
     price: 650000,
-    category: 'Alat Tulis/Gambar',
+    category: 'ATK',
     seller: 'dina_kamila',
     imageUrls: [
       'https://picsum.photos/seed/wts-m12-1/800/800',
@@ -218,7 +218,7 @@ const List<DummyProduct> kDummyProducts = [
         'pen dan kabel, driver sudah dicek normal.',
     images: 3,
     ageHours: 36,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm13',
@@ -236,7 +236,7 @@ const List<DummyProduct> kDummyProducts = [
     images: 3,
     ageHours: 18,
     negotiable: false,
-    meetingPoint: 'Lobby Gedung',
+    meetingPoint: 'Lobby Gedung Utama',
   ),
   DummyProduct(
     id: 'm14',
@@ -281,7 +281,7 @@ const List<DummyProduct> kDummyProducts = [
     images: 2,
     ageHours: 100,
     negotiable: false,
-    meetingPoint: 'Masjid Kampus',
+    meetingPoint: 'Dekat Pos Satpam',
   ),
   // ---- Barang tambahan (dummy_market_extra.dart) ---------------------------
   ...kExtraDummyProducts,

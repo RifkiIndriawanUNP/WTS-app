@@ -450,7 +450,7 @@ class _TransactionCard extends StatelessWidget {
                   height: 64,
                   child: product == null
                       ? const PeachPlaceholder(circle: 30, iconSize: 20)
-                      : ProductMedia(product: product!, circle: 30, iconSize: 20),
+                      : ProductMedia(product: product!, circle: 30, iconSize: 20, thumb: true),
                 ),
               ),
               const SizedBox(width: 14),

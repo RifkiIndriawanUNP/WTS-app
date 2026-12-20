@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 
 import '../../dummy/dummy.dart';
@@ -27,10 +28,14 @@ class _SignedInAuth extends FakeAuthRepository {
 void runFeaturePreview({
   required String initialLocation,
   required List<RouteBase> routes,
+  List<Override> overrides = const [],
 }) {
   runApp(
     ProviderScope(
-      overrides: [authRepositoryProvider.overrideWithValue(_SignedInAuth())],
+      overrides: [
+        authRepositoryProvider.overrideWithValue(_SignedInAuth()),
+        ...overrides,
+      ],
       child: _PreviewHost(initialLocation: initialLocation, routes: routes),
     ),
   );

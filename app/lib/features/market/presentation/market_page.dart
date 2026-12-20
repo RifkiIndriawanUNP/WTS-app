@@ -44,10 +44,20 @@ class _MarketPageState extends ConsumerState<MarketPage> {
   void initState() {
     super.initState();
     _scroll.addListener(_onTick);
+    _scroll.addListener(_maybeLoadMore);
+  }
+
+  /// Dekat dasar daftar -> muat halaman berikutnya (20 produk per halaman).
+  void _maybeLoadMore() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.extentAfter < 700) {
+      ref.read(marketFeedProvider.notifier).loadMore();
+    }
   }
 
   @override
   void dispose() {
+    _scroll.removeListener(_maybeLoadMore);
     _scroll.removeListener(_onTick);
     _scroll.dispose();
     for (final a in _anchors) {
@@ -128,6 +138,9 @@ class _MarketPageState extends ConsumerState<MarketPage> {
   Widget build(BuildContext context) {
     final filter = ref.watch(marketFilterProvider);
     final products = ref.watch(visibleProductsProvider);
+    final loadingMore = ref.watch(
+      marketFeedProvider.select((a) => a.value?.loadingMore ?? false),
+    );
     final top = MediaQuery.paddingOf(context).top;
     // Status navigasi (menyusut/terbuka) dibagi dengan MainShell, sehingga
     // tombol `+` ikut naik saat lingkaran diketuk dan kapsul memanjang.
@@ -150,8 +163,8 @@ class _MarketPageState extends ConsumerState<MarketPage> {
             child: RefreshIndicator(
               edgeOffset: top,
               onRefresh: () async {
-                ref.invalidate(productsProvider);
-                await ref.read(productsProvider.future);
+                ref.invalidate(marketFeedProvider);
+                await ref.read(marketFeedProvider.future);
               },
               child: CustomScrollView(
                 controller: _scroll,
@@ -185,7 +198,7 @@ class _MarketPageState extends ConsumerState<MarketPage> {
                       child: Padding(
                         padding: EdgeInsets.only(bottom: navSpace(context)),
                         child: ErrorState(
-                          onRetry: () => ref.invalidate(productsProvider),
+                          onRetry: () => ref.invalidate(marketFeedProvider),
                         ),
                       ),
                     ),
@@ -228,6 +241,21 @@ class _MarketPageState extends ConsumerState<MarketPage> {
                               ),
                             ),
                           ),
+                          if (loadingMore)
+                            const SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(bottom: 90),
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.4,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       );
                     },

@@ -36,14 +36,13 @@ WtsIcon _categoryIcon(String category) {
       return FeatureIcons.fileText;
     case 'Alat Praktikum':
       return FeatureIcons.science;
-    case 'Jas Lab':
     case 'Pakaian/Almamater':
       return FeatureIcons.clothes;
     case 'Laptop & Aksesoris':
       return FeatureIcons.laptop;
     case 'Elektronik':
       return FeatureIcons.plug;
-    case 'Alat Tulis/Gambar':
+    case 'ATK':
       return FeatureIcons.draw;
     case 'Perlengkapan Kos':
       return FeatureIcons.chair;
@@ -500,6 +499,11 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                           ),
                           child: Text(p.defectNote!),
                         ),
+                      ],
+                      if (p.usageNote != null && p.usageNote!.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        const _SectionTitle('Catatan pemakaian'),
+                        Text(p.usageNote!),
                       ],
                       const SizedBox(height: 16),
                       const _SectionTitle('Penjual'),
