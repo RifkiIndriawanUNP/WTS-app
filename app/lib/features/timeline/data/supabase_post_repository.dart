@@ -25,7 +25,7 @@ class SupabasePostRepository implements PostRepository {
   static const _bucket = 'post-images';
   // Jangan select('*'): view memuat kolom tsvector `search`.
   static const _cols =
-      'id, author_username, author_avatar, is_anonymous, is_official, caption, '
+      'id, author_username, author_avatar, author_prodi, is_anonymous, is_official, caption, '
       'status, extra, upvotes, downvotes, comment_count, expires_at, '
       'edited_at, created_at, is_mine, my_vote, is_saved, tags, images';
 
@@ -362,6 +362,7 @@ class SupabasePostRepository implements PostRepository {
       expiresAt: d('expires_at')!,
       authorUsername: r['author_username'] as String?,
       authorAvatar: avatarUrl(_client, r['author_avatar'] as String?),
+      authorProdi: r['author_prodi'] as String?,
       isAnonymous: r['is_anonymous'] as bool? ?? false,
       isOfficial: r['is_official'] as bool? ?? false,
       status: r['status'] == 'closed' ? PostStatus.closed : PostStatus.active,

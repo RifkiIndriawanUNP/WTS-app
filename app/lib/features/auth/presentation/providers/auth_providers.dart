@@ -132,6 +132,7 @@ class AuthController extends Notifier<AuthState> {
     int? prodiId,
     String? bio,
     String? avatarPath,
+    int? angkatan,
   }) async {
     final current = state.user;
     if (current == null) {
@@ -143,6 +144,7 @@ class AuthController extends Notifier<AuthState> {
       prodiId: prodiId,
       bio: bio,
       avatarPath: avatarPath,
+      angkatan: angkatan,
     );
     state = AuthState(status: AuthStatus.signedIn, user: user);
     return user;

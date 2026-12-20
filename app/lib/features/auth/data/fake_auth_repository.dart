@@ -316,6 +316,7 @@ class FakeAuthRepository implements AuthRepository {
     int? prodiId,
     String? bio,
     String? avatarPath,
+    int? angkatan,
   }) async {
     await _delay();
     final e = Validators.normalizeEmail(email);
@@ -372,7 +373,8 @@ class FakeAuthRepository implements AuthRepository {
       prodiId: prodiId,
       prodiName: findFakeProdi(prodiId)?.name,
       displayName: current.displayName,
-      angkatan: current.angkatan,
+      angkatan: angkatan ?? current.angkatan,
+      isOfficial: current.isOfficial,
       avatarPath: avatarPath,
       bannerPath: current.bannerPath,
       bio: cleanBio.isEmpty ? null : cleanBio,

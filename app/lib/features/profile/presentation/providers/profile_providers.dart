@@ -3,12 +3,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/supabase/supabase_providers.dart';
 import '../../data/supabase_profile_repository.dart';
 import '../../data/profile_repository.dart';
+import '../../domain/prodi.dart';
 import '../../domain/public_profile.dart';
 
 /// Online (Supabase). Preview memakai override berisi FakeProfileRepository.
 final profileRepositoryProvider = Provider<ProfileRepository>(
   (ref) => SupabaseProfileRepository(ref.watch(supabaseProvider)),
 );
+
+/// Daftar program studi dari tabel `prodi` (urut id; "Lainnya" paling akhir).
+/// Preview memakai override berisi kFakeProdi. Bila gagal dimuat, pemanggil
+/// memanggil `ref.invalidate(prodiListProvider)` agar bisa dicoba lagi.
+final prodiListProvider = FutureProvider<List<Prodi>>((ref) async {
+  final rows = await ref
+      .watch(supabaseProvider)
+      .from('prodi')
+      .select('id, name')
+      .order('id');
+  return [
+    for (final r in rows) Prodi((r['id'] as num).toInt(), r['name'] as String),
+  ];
+});
 
 /// Profil pengguna lain menurut username. Dimuat ulang dengan `ref.invalidate`.
 final publicProfileProvider = FutureProvider.autoDispose

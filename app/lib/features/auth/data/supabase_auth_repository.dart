@@ -12,8 +12,9 @@ import '../domain/user_profile.dart';
 import 'auth_repository.dart';
 
 /// Implementasi online: Supabase Auth (email OTP) + tabel profiles.
-/// Catatan: angkatan belum disimpan (kolomnya baru ada di migrasi 0006);
-/// displayName sudah dibuang dari backend (Analisis_Backend bab 12).
+/// Angkatan disimpan di kolom profiles.angkatan (migrasi 0006).
+/// displayName sudah dibuang dari backend (Analisis_Backend bab 12): nilainya
+/// diterima UI tetapi TIDAK disimpan.
 class SupabaseAuthRepository implements AuthRepository {
   SupabaseAuthRepository(this._client);
 
@@ -188,6 +189,10 @@ class SupabaseAuthRepository implements AuthRepository {
         code: 'no_pending',
       );
     }
+    if (angkatan != null && (angkatan < 2010 || angkatan > 2099)) {
+      throw const AuthException('Angkatan tidak valid',
+          code: 'angkatan_invalid');
+    }
     final cleanBio = (bio ?? '').trim();
     final storedAvatar =
         avatarPath == null ? null : await _uploadAvatar(uid, avatarPath);
@@ -197,6 +202,7 @@ class SupabaseAuthRepository implements AuthRepository {
         'username': u,
         'prodi_id': prodiId,
         'bio': cleanBio.isEmpty ? null : cleanBio,
+        'angkatan': angkatan,
         'avatar_path': storedAvatar,
       });
     } on sb.PostgrestException catch (err) {
@@ -216,10 +222,15 @@ class SupabaseAuthRepository implements AuthRepository {
     int? prodiId,
     String? bio,
     String? avatarPath,
+    int? angkatan,
   }) async {
     final u = Validators.normalizeUsername(username);
     if (Validators.bio(bio) != null) {
       throw const AuthException('Bio terlalu panjang', code: 'bio_invalid');
+    }
+    if (angkatan != null && (angkatan < 2010 || angkatan > 2099)) {
+      throw const AuthException('Angkatan tidak valid',
+          code: 'angkatan_invalid');
     }
     final uid = _client.auth.currentUser?.id;
     final current = await _fetchProfile();
@@ -231,6 +242,7 @@ class SupabaseAuthRepository implements AuthRepository {
       'prodi_id': prodiId,
       'bio': cleanBio.isEmpty ? null : cleanBio,
     };
+    if (angkatan != null) values['angkatan'] = angkatan; // null = tidak diubah
     if (avatarPath == null) {
       values['avatar_path'] = null; // foto dihapus
     } else if (!avatarPath.startsWith('http')) {
@@ -380,6 +392,10 @@ class SupabaseAuthRepository implements AuthRepository {
           code: 'username_taken');
     }
     if (err.code == '23514') {
+      if (err.message.contains('angkatan')) {
+        return const AuthException('Angkatan tidak valid',
+            code: 'angkatan_invalid');
+      }
       return err.message.contains('bio')
           ? const AuthException('Bio terlalu panjang', code: 'bio_invalid')
           : const AuthException('Username tidak valid',
@@ -405,6 +421,8 @@ class SupabaseAuthRepository implements AuthRepository {
       avatarPath: avatarUrl(_client, r['avatar_path'] as String?),
       bannerPath: avatarUrl(_client, r['banner_path'] as String?),
       bio: r['bio'] as String?,
+      angkatan: (r['angkatan'] as num?)?.toInt(),
+      isOfficial: r['is_official'] as bool? ?? false,
       role: UserRole.values.firstWhere(
         (x) => x.name == r['role'],
         orElse: () => UserRole.user,

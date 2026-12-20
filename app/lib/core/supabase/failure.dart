@@ -75,6 +75,8 @@ const _messages = <String, String>{
   'free_no_counter': 'Barang gratis tidak bisa ditawar balik.',
   'only_buyer_can_request_free': 'Hanya pembeli yang bisa meminta barang.',
   'invalid_meetup_time': 'Pilih waktu dalam 14 hari ke depan.',
+  'invalid_meetup_place': 'Titik temu tidak tersedia. Pilih titik temu lain.',
+  'invalid_meetup_note': 'Catatan terlalu panjang (maksimal 200 karakter).',
   // Laporan & banding
   'target_not_found': 'Konten yang dilaporkan tidak ditemukan.',
   'cannot_report_self': 'Tidak bisa melaporkan diri sendiri.',

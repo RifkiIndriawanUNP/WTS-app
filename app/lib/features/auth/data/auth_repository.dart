@@ -71,15 +71,17 @@ abstract class AuthRepository {
     int? angkatan,
   });
 
-  /// Mengganti isi profil (null = dikosongkan untuk kolom opsional).
+  /// Mengganti isi profil (null = dikosongkan untuk kolom opsional, KECUALI
+  /// [angkatan]: null = tidak diubah).
   /// Kode error: `username_invalid`, `username_taken`, `username_cooldown`,
-  /// `bio_invalid`, `not_found`.
+  /// `bio_invalid`, `angkatan_invalid`, `not_found`.
   Future<UserProfile> updateProfile({
     required String email,
     required String username,
     int? prodiId,
     String? bio,
     String? avatarPath,
+    int? angkatan,
   });
 
   /// Atur sampul profil. [bannerPath] null = hapus; path lokal = unggah;

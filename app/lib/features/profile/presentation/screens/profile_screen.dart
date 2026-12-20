@@ -399,6 +399,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     username: me.username,
     displayName: me.displayName,
     angkatan: me.angkatan,
+    isOfficial: me.isOfficial,
     role: me.role,
     joinedAt: me.createdAt,
     prodiName: me.prodiName,

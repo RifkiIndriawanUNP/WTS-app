@@ -21,6 +21,7 @@ class UserProfile {
     this.avatarPath,
     this.bannerPath,
     this.bio,
+    this.isOfficial = false,
     this.role = UserRole.user,
     this.status = AccountStatus.active,
     this.suspendedUntil,
@@ -46,6 +47,9 @@ class UserProfile {
   /// Sampul profil (opsional, rasio 2:1).
   final String? bannerPath;
   final String? bio;
+
+  /// Akun resmi (BEM/HIMA/UKM); diatur admin lewat SQL.
+  final bool isOfficial;
   final UserRole role;
   final AccountStatus status;
   final DateTime? suspendedUntil;
@@ -88,6 +92,7 @@ class UserProfile {
     'avatarPath': avatarPath,
     'bannerPath': bannerPath,
     'bio': bio,
+    'isOfficial': isOfficial,
     'role': role.name,
     'status': status.name,
     'suspendedUntil': suspendedUntil?.toIso8601String(),
@@ -109,6 +114,7 @@ class UserProfile {
       avatarPath: json['avatarPath'] as String?,
       bannerPath: json['bannerPath'] as String?,
       bio: json['bio'] as String?,
+      isOfficial: json['isOfficial'] as bool? ?? false,
       role: UserRole.values.firstWhere(
         (r) => r.name == json['role'],
         orElse: () => UserRole.user,

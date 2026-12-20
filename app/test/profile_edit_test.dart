@@ -7,6 +7,8 @@ import 'package:wts/features/auth/auth_routes.dart';
 import 'package:wts/features/auth/data/fake_auth_repository.dart';
 import 'package:wts/features/auth/domain/user_profile.dart';
 import 'package:wts/features/auth/presentation/providers/auth_providers.dart';
+import 'package:wts/features/profile/domain/prodi.dart';
+import 'package:wts/features/profile/presentation/providers/profile_providers.dart';
 import 'package:wts/features/profile/presentation/screens/edit_profile_screen.dart';
 import 'package:wts/features/profile/presentation/screens/settings_screen.dart';
 import 'package:wts/shared/widgets/widgets.dart';
@@ -57,6 +59,7 @@ void main() {
   overrides() => [
     authRepositoryProvider.overrideWithValue(repo),
     authControllerProvider.overrideWith(() => _SignedIn(user)),
+    prodiListProvider.overrideWith((ref) async => kFakeProdi),
   ];
 
   void bigScreen(WidgetTester tester) {

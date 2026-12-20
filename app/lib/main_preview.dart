@@ -21,6 +21,7 @@ import 'features/auth/presentation/providers/auth_providers.dart';
 import 'features/comments/data/fake_comment_repository.dart';
 import 'features/comments/presentation/providers/comment_providers.dart';
 import 'features/profile/data/fake_profile_repository.dart';
+import 'features/profile/domain/prodi.dart';
 import 'features/profile/presentation/providers/profile_providers.dart';
 import 'features/timeline/data/fake_post_repository.dart';
 import 'features/timeline/presentation/providers/feed_providers.dart';
@@ -31,6 +32,7 @@ void main() {
     ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        prodiListProvider.overrideWith((ref) async => kFakeProdi),
         commentRepositoryProvider.overrideWith((ref) {
           final posts = ref.read(postRepositoryProvider);
           return FakeCommentRepository(
