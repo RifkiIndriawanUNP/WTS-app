@@ -142,6 +142,39 @@ select p.id, p.username, p.avatar_path, p.prodi_id, pd.name as prodi_name, p.bio
   left join prodi pd on pd.id = p.prodi_id
  where p.status <> 'banned' and (select public.is_active_user());
 
+-- Feed Market (tahap 6). Tanpa kolom tsvector `search` (pencarian teks pakai ilike di klien).
+-- Terlihat: tersedia/dipesan yang belum kedaluwarsa + terjual <= 3 hari (sama dgn is_product_visible);
+-- penjual juga melihat produknya sendiri yang expired/hidden (untuk perpanjang/hapus).
+create or replace view public.products_public with (security_invoker = false) as
+select p.id, p.seller_id,
+       pr.username as seller_username, pr.avatar_path as seller_avatar,
+       (select pd.name from prodi pd where pd.id = pr.prodi_id) as seller_prodi,
+       (select round(avg(r.stars)::numeric, 1) from ratings r where r.ratee_id = p.seller_id) as seller_rating_avg,
+       (select count(*) from ratings r where r.ratee_id = p.seller_id)                      as seller_rating_count,
+       p.title, p.description, p.listing_type, p.price, p.rent_unit, p.deposit, p.condition,
+       p.defect_note, p.usage_note, p.negotiable,
+       p.meeting_point_id, (select m.name from meeting_points m where m.id = p.meeting_point_id) as meeting_point,
+       p.prodi_id, (select pd.name from prodi pd where pd.id = p.prodi_id) as prodi_name,
+       p.status, p.sold_at, p.expires_at, p.extension_count, p.save_count, p.created_at,
+       (p.seller_id = auth.uid()) as is_mine,
+       exists (select 1 from saved_products s where s.product_id = p.id and s.user_id = auth.uid()) as is_saved,
+       coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'slug', t.slug) order by t.sort_order)
+                   from product_tags pt join tags t on t.id = pt.tag_id where pt.product_id = p.id), '[]'::jsonb) as tags,
+       coalesce((select array_agg(pt.tag_id) from product_tags pt where pt.product_id = p.id), '{}'::smallint[]) as tag_ids,
+       coalesce((select jsonb_agg(jsonb_build_object('path', i.path, 'w', i.width, 'h', i.height) order by i.sort_order)
+                   from product_images i where i.product_id = p.id), '[]'::jsonb) as images
+  from products p
+  join profiles pr on pr.id = p.seller_id
+ where (select public.is_active_user())
+   and pr.status <> 'banned'
+   and ((p.status in ('available','booked') and p.expires_at > now())
+        or (p.status = 'sold' and p.sold_at > now() - interval '3 days')
+        or (p.seller_id = auth.uid() and p.status in ('available','booked','sold','expired','hidden')))
+   and not exists (select 1 from blocks b
+                    where (b.blocker_id = auth.uid() and b.blocked_id = p.seller_id)
+                       or (b.blocker_id = p.seller_id and b.blocked_id = auth.uid()));
+grant select on public.products_public to authenticated;
+
 -- ---------- FUNGSI ----------
 create or replace function public.fmt_rp(n bigint) returns text
 language sql immutable as $$
