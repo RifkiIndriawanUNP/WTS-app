@@ -96,6 +96,24 @@ alter table public.market_chats
   add column if not exists meet_place_id smallint references public.meeting_points(id) on delete set null,
   add column if not exists meet_note     text check (char_length(meet_note) <= 200);
 
+-- Jadwal & titik temu ikut dalam tawaran (satu paket: harga + waktu + tempat).
+-- Saat tawaran DITERIMA, nilainya disalin ke market_chats.meet_at / meet_place_id.
+alter table public.offers
+  add column if not exists meet_at       timestamptz,
+  add column if not exists meet_place_id smallint references public.meeting_points(id) on delete set null;
+
+-- Validasi jadwal COD (dipakai send_offer, respond_offer, set_meetup).
+create or replace function public.check_meetup(p_meet_at timestamptz, p_place smallint) returns void
+language plpgsql stable set search_path = public as $$
+begin
+  if p_meet_at is null or p_meet_at < now() - interval '5 minutes' or p_meet_at > now() + interval '14 days' then
+    raise exception 'invalid_meetup_time';
+  end if;
+  if not exists (select 1 from meeting_points where id = p_place and is_active) then
+    raise exception 'invalid_meetup_place';
+  end if;
+end $$;
+
 -- ---------- BANDING ----------
 alter table public.appeals
   add column if not exists decision_note text,
@@ -220,7 +238,8 @@ begin
   return pid;
 end $$;
 
-create or replace function public.send_offer(p_chat uuid, p_price bigint) returns uuid
+drop function if exists public.send_offer(uuid, bigint);
+create or replace function public.send_offer(p_chat uuid, p_price bigint, p_meet_at timestamptz default null, p_place smallint default null) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare c market_chats%rowtype; uid uuid := auth.uid(); oid uuid; p products%rowtype; other uuid;
 begin
@@ -238,21 +257,29 @@ begin
   elsif coalesce(p_price, 0) <= 0 then
     raise exception 'invalid_price';
   end if;
+  if p_meet_at is not null or p_place is not null then
+    perform public.check_meetup(p_meet_at, p_place);
+  end if;
   update offers set status = 'expired' where market_chat_id = p_chat and status = 'pending' and expires_at <= now();
   if exists (select 1 from offers where market_chat_id = p_chat and status = 'pending') then
     raise exception 'pending_offer_exists';
   end if;
-  insert into offers (market_chat_id, from_user, price) values (p_chat, uid, p_price) returning id into oid;
+  insert into offers (market_chat_id, from_user, price, meet_at, meet_place_id)
+  values (p_chat, uid, p_price, p_meet_at, p_place) returning id into oid;
   insert into messages (market_chat_id, sender_id, type, body, meta)
-  values (p_chat, uid, 'offer', public.fmt_rp(p_price), jsonb_build_object('offer_id', oid, 'price', p_price));
+  values (p_chat, uid, 'offer', public.fmt_rp(p_price),
+          jsonb_build_object('offer_id', oid, 'price', p_price, 'meet_at', p_meet_at, 'place_id', p_place));
   other := case when uid = c.buyer_id then c.seller_id else c.buyer_id end;
   perform public.notify(other, 'market_offer', jsonb_build_object('chat_id', p_chat, 'price', p_price));
   return oid;
 end $$;
 
-create or replace function public.respond_offer(p_offer uuid, p_action text, p_counter bigint default null)
+drop function if exists public.respond_offer(uuid, text, bigint);
+create or replace function public.respond_offer(p_offer uuid, p_action text, p_counter bigint default null,
+                                                p_meet_at timestamptz default null, p_place smallint default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare o offers%rowtype; c market_chats%rowtype; p products%rowtype; uid uuid := auth.uid(); new_id uuid; other uuid;
+        v_meet timestamptz; v_place smallint;
 begin
   perform public.require_active_user();
   perform set_config('wts.internal', '1', true);
@@ -267,13 +294,18 @@ begin
   if p_action = 'accept' then
     if p.status <> 'available' then raise exception 'product_booked'; end if;
     update offers set status = 'accepted', responded_at = now() where id = o.id;
-    update market_chats set status = 'agreed', agreed_price = o.price, delete_at = null where id = c.id;
+    -- jadwal dari tawaran ikut berlaku, kecuali waktunya sudah lewat (perlu diatur ulang)
+    if o.meet_at is not null and o.meet_at > now() - interval '5 minutes' then
+      v_meet := o.meet_at; v_place := o.meet_place_id;
+    end if;
+    update market_chats set status = 'agreed', agreed_price = o.price, delete_at = null,
+           meet_at = v_meet, meet_place_id = v_place where id = c.id;
     update products set status = 'booked' where id = p.id;
     insert into messages (market_chat_id, sender_id, type, body, meta)
     values (c.id, null, 'system',
             case when o.price = 0 then 'Permintaan disetujui. Silakan atur titik temu COD.'
                  else 'Harga disepakati ' || public.fmt_rp(o.price) || '. Silakan atur titik temu COD.' end,
-            jsonb_build_object('event', 'agreed', 'price', o.price));
+            jsonb_build_object('event', 'agreed', 'price', o.price, 'meet_at', v_meet, 'place_id', v_place));
     perform public.notify(other, 'market_agreed', jsonb_build_object('chat_id', c.id, 'price', o.price));
   elsif p_action = 'reject' then
     update offers set status = 'rejected', responded_at = now() where id = o.id;
@@ -285,10 +317,15 @@ begin
   elsif p_action = 'counter' then
     if p.listing_type = 'free' then raise exception 'free_no_counter'; end if;
     if p_counter is null or p_counter <= 0 then raise exception 'invalid_price'; end if;
+    if p_meet_at is not null or p_place is not null then
+      perform public.check_meetup(p_meet_at, p_place);
+    end if;
     update offers set status = 'countered', responded_at = now() where id = o.id;
-    insert into offers (market_chat_id, from_user, price) values (c.id, uid, p_counter) returning id into new_id;
+    insert into offers (market_chat_id, from_user, price, meet_at, meet_place_id)
+    values (c.id, uid, p_counter, p_meet_at, p_place) returning id into new_id;
     insert into messages (market_chat_id, sender_id, type, body, meta)
-    values (c.id, uid, 'offer', public.fmt_rp(p_counter), jsonb_build_object('offer_id', new_id, 'price', p_counter));
+    values (c.id, uid, 'offer', public.fmt_rp(p_counter),
+            jsonb_build_object('offer_id', new_id, 'price', p_counter, 'meet_at', p_meet_at, 'place_id', p_place));
     perform public.notify(other, 'market_offer', jsonb_build_object('chat_id', c.id, 'price', p_counter));
   else
     raise exception 'invalid_action';
@@ -420,12 +457,33 @@ begin
   return null;
 end $$;
 
+-- ---------- PUSH: daftar token perangkat ----------
+-- Satu token FCM = satu perangkat. Kalau perangkat dipakai ganti akun (tanpa keluar
+-- bersih), token lama milik akun sebelumnya dipindahkan ke akun yang sedang masuk.
+-- Klien tidak bisa melakukannya sendiri lewat tabel (RLS menolak mengubah baris milik orang lain).
+create or replace function public.register_device_token(p_token text, p_platform text default 'android')
+returns void language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); t text := btrim(coalesce(p_token, ''));
+begin
+  if uid is null then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform public.require_active_user();
+  if length(t) < 20 or length(t) > 4096 then raise exception 'invalid_token' using errcode = 'P0001'; end if;
+  if p_platform not in ('android','ios','web') then raise exception 'invalid_token' using errcode = 'P0001'; end if;
+  insert into device_tokens (user_id, fcm_token, platform) values (uid, t, p_platform)
+  on conflict (fcm_token) do update set user_id = excluded.user_id, platform = excluded.platform, updated_at = now();
+end $$;
+
 -- ---------- HAK AKSES (K14: tertutup secara bawaan) ----------
 revoke all on function public.job_sweep_orphans() from public, anon, authenticated;
 revoke all on function public.trg_push_notification() from public, anon, authenticated;
 revoke all on function public.trg_saved_products_count() from public, anon, authenticated;
+revoke all on function public.register_device_token(text, text) from public, anon;
 grant execute on function
   public.create_product(text, text, listing_type, bigint, item_condition, smallint[], jsonb, rent_unit, bigint, text, boolean, smallint, smallint, text),
   public.set_meetup(uuid, timestamptz, smallint, text),
-  public.ignore_dm(uuid, boolean)
+  public.ignore_dm(uuid, boolean),
+  public.send_offer(uuid, bigint, timestamptz, smallint),
+  public.respond_offer(uuid, text, bigint, timestamptz, smallint),
+  public.register_device_token(text, text)
   to authenticated;
+revoke all on function public.check_meetup(timestamptz, smallint) from public, anon, authenticated;

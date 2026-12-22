@@ -58,7 +58,7 @@ select is_empty($$
        'touch_last_login','delete_my_account','create_post','delete_comment','create_product','extend_product',
        'delete_product','start_dm','accept_dm','mark_read','open_market_chat','send_offer','respond_offer',
        'set_chat_progress','mark_sold','cancel_market_chat','rate_deal','moderate_action','admin_reveal_author',
-       'set_meetup','ignore_dm','staff_act','admin_restore_user','decide_appeal'])
+       'set_meetup','ignore_dm','register_device_token','staff_act','admin_restore_user','decide_appeal'])
 $$, 'H1: tidak ada fungsi public di luar allowlist yang bisa dieksekusi klien');
 
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a3');

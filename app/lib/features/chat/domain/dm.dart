@@ -1,4 +1,5 @@
 import 'package:wts/features/chat/domain/chat_models.dart';
+import 'package:wts/shared/models/app_user.dart';
 
 enum DmStatus { request, accepted }
 
@@ -77,4 +78,17 @@ abstract class DmRepository {
   Future<void> deleteMessage(String id, String messageId);
 
   Future<void> markRead(String id);
+
+  /// Id pengguna menurut username (null bila tidak ada / tidak bisa dilihat).
+  /// Dipakai tombol Chat di profil saat orangnya belum pernah dimuat.
+  Future<String?> findUserId(String username);
+
+  /// Cari pengguna untuk "Kirim pesan baru". [query] kosong = daftar terbaru.
+  Future<List<AppUser>> searchUsers(String query);
+
+  /// Pengaturan privasi: true = semua mahasiswa boleh memulai DM (dm_privacy
+  /// 'all'), false = tidak ada ('none').
+  Future<bool> loadDmEnabled();
+
+  Future<void> setDmEnabled(bool enabled);
 }

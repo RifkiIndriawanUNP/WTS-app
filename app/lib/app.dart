@@ -1,6 +1,8 @@
 // Aplikasi utama (dipakai main.dart). Router dan tema sama dengan preview.
 // Repository masih Fake*: ganti satu per satu di provider masing-masing
 // begitu implementasi Supabase-nya siap.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,8 +10,11 @@ import 'package:go_router/go_router.dart';
 
 import 'core/router/app_router.dart';
 import 'core/router/auth_guard.dart';
+import 'core/router/navigator_keys.dart';
+import 'core/services/push_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/providers/auth_providers.dart';
+import 'features/notifications/presentation/notifications_page.dart' show openAppRoute;
 import 'shared/widgets/widgets.dart';
 
 class WtsApp extends ConsumerStatefulWidget {
@@ -36,7 +41,23 @@ class _WtsAppState extends ConsumerState<WtsApp> {
   @override
   void initState() {
     super.initState();
-    ref.listenManual(authControllerProvider, (prev, next) => _refresh.ping());
+    final push = ref.read(pushServiceProvider);
+    push.onOpenRoute = (route) {
+      final ctx = rootNavigatorKey.currentContext;
+      if (ctx == null) return;
+      try {
+        openAppRoute(ctx, route);
+      } catch (_) {
+        // Rute tidak dikenal: abaikan.
+      }
+    };
+    ref.listenManual(authControllerProvider, (prev, next) {
+      _refresh.ping();
+      final was = prev?.status == AuthStatus.signedIn;
+      final now = next.status == AuthStatus.signedIn;
+      if (!was && now) unawaited(push.onSignedIn());
+      if (was && !now) unawaited(push.onSignedOut());
+    });
   }
 
   @override

@@ -170,6 +170,9 @@ class FakeMarketRepository implements MarketRepository {
   }
 
   @override
+  Future<void> markSold(String id) => setStatus(id, ProductStatus.sold);
+
+  /// Dipakai FakeMarketChatRepository (dipesan / terjual / tersedia lagi).
   Future<void> setStatus(String id, ProductStatus status) async {
     final p = findById(id);
     if (p == null) return;

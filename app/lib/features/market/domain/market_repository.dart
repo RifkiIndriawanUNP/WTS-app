@@ -33,9 +33,7 @@ abstract class MarketRepository {
 
   Future<void> deleteProduct(String id);
 
-  /// Dipakai chat market (dipesan / terjual / tersedia lagi) dan
-  /// "terjual di luar WTS". Repo Supabase: hanya [ProductStatus.sold] (RPC
-  /// mark_sold); status lain diatur server lewat penawaran. DIHAPUS di tahap 7
-  /// saat chat market online.
-  Future<void> setStatus(String id, ProductStatus status);
+  /// "Terjual di luar WTS" (RPC mark_sold tanpa chat). Status dipesan / tersedia
+  /// lagi diatur server lewat tawaran di chat market, bukan dari sini.
+  Future<void> markSold(String id);
 }

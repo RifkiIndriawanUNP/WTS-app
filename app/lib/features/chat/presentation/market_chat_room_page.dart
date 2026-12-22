@@ -644,6 +644,14 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
                     onChange: () => _reschedule(chat),
                     onDepart: () => _depart(chat),
                   ),
+                if (at == null && live)
+                  StatusActionCard(
+                    icon: FeatureIcons.pin,
+                    title: 'Atur jadwal COD',
+                    message: 'Tentukan waktu dan titik temu untuk bertemu.',
+                    primaryLabel: 'Atur jadwal',
+                    onPrimary: () => _reschedule(chat),
+                  ),
               ],
             );
           case 'departed':

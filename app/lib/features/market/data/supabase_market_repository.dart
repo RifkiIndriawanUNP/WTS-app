@@ -287,11 +287,7 @@ class SupabaseMarketRepository implements MarketRepository {
   });
 
   @override
-  Future<void> setStatus(String id, ProductStatus status) => _guard(() async {
-    if (status != ProductStatus.sold) {
-      // dipesan / tersedia kembali diatur server lewat penawaran (tahap 7).
-      throw const Failure('forbidden', 'Status ini diatur otomatis oleh sistem.');
-    }
+  Future<void> markSold(String id) => _guard(() async {
     await _client.rpc('mark_sold', params: {'p_product': id});
     await fetchProduct(id);
   });

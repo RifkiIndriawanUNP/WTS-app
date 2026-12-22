@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Error yang sudah ramah pengguna. Tangkap error Supabase lalu ubah dengan mapError().
@@ -93,6 +94,8 @@ const _sqlStates = <String, Failure>{
 };
 
 Failure mapError(Object error) {
+  // Hanya saat debug: tampilkan galat asli di konsol (F12 pada web) agar mudah dilacak.
+  if (kDebugMode) debugPrint('[WTS] mapError ${error.runtimeType}: $error');
   if (error is PostgrestException) {
     final code = error.message;
     final message = _messages[code];

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -587,54 +589,137 @@ class _ChatTile extends StatelessWidget {
   }
 }
 
-class _ContactPickerSheet extends ConsumerWidget {
+class _ContactPickerSheet extends ConsumerStatefulWidget {
   const _ContactPickerSheet();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ContactPickerSheet> createState() =>
+      _ContactPickerSheetState();
+}
+
+class _ContactPickerSheetState extends ConsumerState<_ContactPickerSheet> {
+  final _controller = TextEditingController();
+  Timer? _debounce;
+  List<AppUser>? _users;
+  Object? _error;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _search('');
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String q) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () => _search(q));
+  }
+
+  Future<void> _search(String q) async {
+    final ticket = ++_request;
+    try {
+      final list = await ref.read(dmRepositoryProvider).searchUsers(q);
+      if (!mounted || ticket != _request) return;
+      setState(() {
+        _users = list;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted || ticket != _request) return;
+      setState(() => _error = e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final meId = ref.watch(currentUserIdProvider);
-    // Daftar orang dari akun terpusat (sama dengan penulis di Home).
-    final users = AppUserRegistry.all()
-        .where((u) => u.id != meId && u.dmEnabled)
+    final users = (_users ?? const <AppUser>[])
+        .where((u) => u.id != meId)
         .toList();
     return ChatSheetFrame(
       title: 'Kirim pesan baru',
-      subtitle: 'Pilih orang yang ingin kamu ajak chat.',
-      child: SingleChildScrollView(
+      subtitle: 'Cari username lalu pilih orang yang ingin kamu ajak chat.',
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            for (final u in users)
-              InkWell(
-                onTap: () => Navigator.of(context).pop(u.id),
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
+            TextField(
+              controller: _controller,
+              onChanged: _onChanged,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                hintText: 'Cari username',
+                prefixIcon: Icon(Icons.search),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (_error != null)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Gagal memuat pengguna. Coba lagi.'),
+              )
+            else if (_users == null)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: CircularProgressIndicator(),
+              )
+            else if (users.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Tidak ada pengguna yang cocok.'),
+              )
+            else
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
                     children: [
-                      ChatAvatar(user: u, size: 44),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              u.name,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: ChatColors.ink,
-                              ),
-                            ),
-                            Text(
-                              '@${u.username}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: ChatColors.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      for (final u in users)
+                                    InkWell(
+                                      onTap: () => Navigator.of(context).pop(u.id),
+                                      borderRadius: BorderRadius.circular(16),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(vertical: 8),
+                                        child: Row(
+                                          children: [
+                                            ChatAvatar(user: u, size: 44),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    u.name,
+                                                    style: const TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: ChatColors.ink,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    '@${u.username}',
+                                                    style: const TextStyle(
+                                                      fontSize: 11.5,
+                                                      color: ChatColors.muted,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
                     ],
                   ),
                 ),

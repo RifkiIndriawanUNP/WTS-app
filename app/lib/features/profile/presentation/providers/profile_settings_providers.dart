@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wts/features/chat/presentation/dm_providers.dart';
 
 /// Siapa yang boleh memulai obrolan baru dengan pengguna.
 enum ChatAudience {
   everyone(
     'Semua mahasiswa',
     'Mahasiswa terverifikasi mana pun bisa mengirim pesan.',
-  ),
-  itemsAndPostsOnly(
-    'Hanya dari barang atau postinganku',
-    'Pesan hanya bisa dimulai lewat tombol Chat Penjual atau dari komentar di postinganmu.',
   ),
   nobody(
     'Tidak ada',
@@ -99,7 +96,23 @@ class ProfileSettings {
 /// Saat integrasi, ganti isi method dengan pemanggilan repository.
 class ProfileSettingsController extends Notifier<ProfileSettings> {
   @override
-  ProfileSettings build() => const ProfileSettings();
+  ProfileSettings build() {
+    Future.microtask(_loadAudience);
+    return const ProfileSettings();
+  }
+
+  /// Privasi DM tersimpan di server (kolom profiles.dm_privacy: all / none).
+  Future<void> _loadAudience() async {
+    try {
+      final enabled = await ref.read(dmRepositoryProvider).loadDmEnabled();
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        chatAudience: enabled ? ChatAudience.everyone : ChatAudience.nobody,
+      );
+    } catch (_) {
+      // Tetap memakai nilai bawaan bila gagal dimuat.
+    }
+  }
 
   void setNotifChat(bool v) => state = state.copyWith(notifChat: v);
   void setNotifCod(bool v) => state = state.copyWith(notifCod: v);
@@ -107,8 +120,20 @@ class ProfileSettingsController extends Notifier<ProfileSettings> {
   void setAnonymousByDefault(bool v) =>
       state = state.copyWith(anonymousByDefault: v);
   void setDarkMode(bool v) => state = state.copyWith(darkMode: v);
-  void setChatAudience(ChatAudience v) =>
-      state = state.copyWith(chatAudience: v);
+  void setChatAudience(ChatAudience v) {
+    final before = state.chatAudience;
+    state = state.copyWith(chatAudience: v);
+    Future<void>(() async {
+      try {
+        await ref
+            .read(dmRepositoryProvider)
+            .setDmEnabled(v == ChatAudience.everyone);
+      } catch (_) {
+        // Gagal tersimpan: kembalikan pilihan lama.
+        if (ref.mounted) state = state.copyWith(chatAudience: before);
+      }
+    });
+  }
 
   // ----- chat cepat -----
 

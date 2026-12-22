@@ -11,18 +11,25 @@ import 'package:wts/shared/models/app_user.dart';
 /// Dipakai tombol Chat di Profil dan tempat lain yang menyebut orang lain.
 Future<void> openDirectMessage(BuildContext context, String username) async {
   final name = username.trim().replaceFirst('@', '');
-  final target = userByUsername(name);
-  if (target == null) {
-    return;
-  }
   final container = ProviderScope.containerOf(context);
   final me = container.read(currentUserProvider);
-  if (target.id == me.id) {
+  if (name == me.username) {
     context.go('/chat');
     return;
   }
   try {
-    final id = await container.read(dmRepositoryProvider).startDm(target.id);
+    final repo = container.read(dmRepositoryProvider);
+    // Orang yang belum pernah dimuat (mis. dari profil) dicari ke server.
+    final targetId = userByUsername(name)?.id ?? await repo.findUserId(name);
+    if (targetId == null) {
+      if (context.mounted) showSnack(context, 'Pengguna tidak ditemukan.');
+      return;
+    }
+    if (targetId == me.id) {
+      if (context.mounted) context.go('/chat');
+      return;
+    }
+    final id = await repo.startDm(targetId);
     if (context.mounted) {
       context.push('/chat/dm/$id');
     }

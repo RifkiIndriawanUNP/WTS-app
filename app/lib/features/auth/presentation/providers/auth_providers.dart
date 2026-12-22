@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/services/push_service.dart';
 import '../../../../core/utils/validators.dart';
 import '../../data/auth_repository.dart';
 import '../../../../core/supabase/supabase_providers.dart';
@@ -176,6 +177,11 @@ class AuthController extends Notifier<AuthState> {
   void cancelPending() => state = const AuthState(status: AuthStatus.signedOut);
 
   Future<void> signOut() async {
+    // Hapus token push perangkat ini selagi masih login (RLS hanya mengizinkan
+    // pemilik menghapus). Tidak boleh menghalangi keluar kalau gagal.
+    try {
+      await ref.read(pushServiceProvider).onBeforeSignOut();
+    } catch (_) {}
     await _repo.signOut();
     state = const AuthState(status: AuthStatus.signedOut);
   }
