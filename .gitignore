@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+app/env/dev.json
+node_modules/
+.next/
+out/
+build/
+.dart_tool/
+*.jks
+*.keystore
+key.properties
+*.pem
+supabase/.temp/
+.DS_Store
