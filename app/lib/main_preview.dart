@@ -27,6 +27,7 @@ import 'features/comments/data/fake_comment_repository.dart';
 import 'features/comments/presentation/providers/comment_providers.dart';
 import 'features/market/data/fake_market_repository.dart';
 import 'features/market/presentation/market_providers.dart';
+import 'features/moderation/presentation/providers/report_providers.dart';
 import 'features/notifications/preview/fake_notification_wiring.dart';
 import 'features/notifications/presentation/notification_providers.dart';
 import 'features/profile/data/fake_profile_repository.dart';
@@ -52,6 +53,9 @@ void main() {
         ),
         marketChatRepositoryProvider.overrideWith(buildFakeMarketChat),
         notificationRepositoryProvider.overrideWith(buildFakeNotifications),
+        reportRepositoryProvider.overrideWith(buildFakeReportRepository),
+        adminToolsRepositoryProvider.overrideWith(buildFakeAdminTools),
+        blockRepositoryProvider.overrideWith(buildFakeBlocks),
         commentRepositoryProvider.overrideWith((ref) {
           final posts = ref.read(postRepositoryProvider);
           return FakeCommentRepository(

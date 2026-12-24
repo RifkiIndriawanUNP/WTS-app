@@ -349,6 +349,15 @@ AppNotification? notificationFromRow(Map<String, dynamic> r) {
         title: 'Tindakan moderasi pada kontenmu',
         body: reason == null ? '' : '$reason',
       );
+    case 'report_new':
+      // Hanya diterima staf (moderator/admin): buka antrean laporan.
+      return make(
+        t: NotifType.report,
+        c: NotifCategory.general,
+        title: 'Laporan baru perlu ditinjau',
+        body: 'Ada laporan baru di antrean moderasi.',
+        route: '/moderation',
+      );
     case 'appeal_result':
       final ok = p['accepted'] == true;
       return make(

@@ -42,6 +42,7 @@ begin
     insert into public.profiles (id, username, role)
     values (uid, 'dev' || n, rl)
     on conflict (id) do update set role = excluded.role;   -- peran selalu sesuai daftar di atas
+    update public.profiles set is_super_admin = (n = 1) where id = uid;   -- dev1 = super admin (khusus dev lokal)
   end loop;
 exception when others then
   raise warning 'seed_dev_users GAGAL (akun uji tidak terbuat): % [%]', sqlerrm, sqlstate;

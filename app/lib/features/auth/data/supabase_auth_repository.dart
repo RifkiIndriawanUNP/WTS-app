@@ -26,9 +26,6 @@ class SupabaseAuthRepository implements AuthRepository {
     'support', 'anonim', 'anonymous', 'system',
   };
 
-  @override
-  bool get supportsGoogle => false;
-
   // ---------- sesi ----------
   @override
   Future<UserProfile?> restoreSession() async {
@@ -105,14 +102,6 @@ class SupabaseAuthRepository implements AuthRepository {
       return const VerifyResult(VerifyOutcome.invalidCode);
     }
     return _afterAuth();
-  }
-
-  @override
-  Future<VerifyResult> signInWithGoogle({required String email}) {
-    throw const AuthException(
-      'Login Google belum tersedia',
-      code: 'unsupported',
-    );
   }
 
   Future<VerifyResult> _afterAuth() async {

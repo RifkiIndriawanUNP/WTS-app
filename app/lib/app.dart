@@ -13,6 +13,7 @@ import 'core/router/auth_guard.dart';
 import 'core/router/navigator_keys.dart';
 import 'core/services/push_service.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/auth_routes.dart';
 import 'features/auth/presentation/providers/auth_providers.dart';
 import 'features/notifications/presentation/notifications_page.dart' show openAppRoute;
 import 'shared/widgets/widgets.dart';
@@ -58,6 +59,13 @@ class _WtsAppState extends ConsumerState<WtsApp> {
       if (!was && now) unawaited(push.onSignedIn());
       if (was && !now) unawaited(push.onSignedOut());
     });
+    // Di web, memuat ulang halaman (F5) atau membuka tautan langsung memulai
+    // aplikasi di rute selain splash, sehingga sesi tidak pernah dipulihkan.
+    // Bila itu terjadi, pulihkan sesi di sini (splash tetap memulihkan sendiri).
+    if (ref.read(authControllerProvider).status == AuthStatus.unknown &&
+        _router.routeInformationProvider.value.uri.path != AuthRoutes.splash) {
+      unawaited(ref.read(authControllerProvider.notifier).restore());
+    }
   }
 
   @override

@@ -212,6 +212,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare pid uuid; v_rent rent_unit := p_rent_unit; v_dep bigint := p_deposit; v_neg boolean := p_negotiable;
 begin
   perform public.require_active_user();
+  perform public.require_can_post();
   perform public.rate_limit('product');
   if (select count(*) from products where seller_id = auth.uid() and status in ('available','booked')) >= 20 then
     raise exception 'too_many_active_products';
@@ -448,7 +449,7 @@ begin
     when new.type in ('market_new_chat','market_offer','market_offer_rejected','market_agreed','market_progress',
                       'market_sold','market_cancelled','market_meetup','product_sold','product_expiring') then 'cod'
     when new.type in ('comment','reply','post_expiring') then 'post'
-    else null end;   -- moderation, account_inactive_warning, appeal_result: selalu dikirim
+    else null end;   -- report_new (staf), moderation, account_inactive_warning, appeal_result: selalu dikirim
   if cat is not null then
     select notif_prefs into pref from profiles where id = new.user_id;
     if coalesce((pref ->> cat)::boolean, true) = false then return null; end if;

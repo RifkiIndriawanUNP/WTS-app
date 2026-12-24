@@ -40,7 +40,7 @@ select is_empty($$
     'public.job_accounts()','public.job_reminders()','public.job_housekeeping()','public.job_recalc_hot()',
     'public.invoke_edge(text, jsonb)','public.trg_push_notification()','public.calc_hot(int, timestamptz)',
     'public.rate_limit(text)','public.notify(uuid, text, jsonb)','public.build_snapshot(report_target, uuid)',
-    'public.require_active_user()']) f
+    'public.require_active_user()','public.require_can_post()']) f
    where has_function_privilege('authenticated', f, 'execute') or has_function_privilege('anon', f, 'execute')
 $$, 'H1: fungsi internal tidak bisa dieksekusi authenticated/anon');
 
@@ -52,7 +52,7 @@ select is_empty($$
    where n.nspname = 'public' and p.prokind = 'f'
      and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))
      and p.proname <> all (array[
-       'is_staff','is_admin','is_active_user','is_internal','is_blocked_between','is_dm_member','is_market_member',
+       'is_staff','is_admin','is_super_admin','is_muted','is_active_user','is_internal','is_blocked_between','is_dm_member','is_market_member',
        'is_chat_member','is_post_visible','can_comment','is_comment_visible','is_product_visible','can_send_dm',
        'can_send_market','fmt_rp','ping',
        'touch_last_login','delete_my_account','create_post','delete_comment','create_product','extend_product',

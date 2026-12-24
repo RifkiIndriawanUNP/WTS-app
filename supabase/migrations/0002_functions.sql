@@ -26,6 +26,26 @@ language sql stable security definer set search_path = public as $$
                  where id = auth.uid() and role = 'admin' and status = 'active')
 $$;
 
+create or replace function public.is_super_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles
+                 where id = auth.uid() and role = 'admin' and status = 'active' and is_super_admin)
+$$;
+
+create or replace function public.is_muted() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles
+                 where id = auth.uid() and muted_until is not null and muted_until > now())
+$$;
+
+create or replace function public.require_can_post() returns void
+language plpgsql stable as $$
+begin
+  if public.is_muted() then
+    raise exception 'account_muted' using errcode = '42501';
+  end if;
+end $$;
+
 create or replace function public.is_active_user() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from profiles
@@ -87,7 +107,7 @@ $$;
 
 create or replace function public.can_comment(pid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.is_active_user() and exists (
+  select public.is_active_user() and not public.is_muted() and exists (
     select 1 from posts p
     where p.id = pid and p.status = 'active' and p.expires_at > now()
       and not public.is_blocked_between(auth.uid(), p.author_id))
@@ -613,6 +633,14 @@ begin
       update products set status = 'hidden' where id = new.target_id and status in ('available','booked');
     end if;
   end if;
+  -- Beri tahu staf saat laporan WARGA pertama masuk untuk suatu target (tidak spam per laporan)
+  if new.reporter_id is not null and
+     (select count(*) from reports where target_type = new.target_type and target_id = new.target_id
+         and status = 'pending') = 1 then
+    insert into notifications (user_id, type, payload)
+    select p.id, 'report_new', jsonb_build_object('report_id', new.id, 'target_type', new.target_type::text)
+      from profiles p where p.role in ('admin','moderator') and p.status = 'active';
+  end if;
   return null;
 end $$;
 create trigger trg_report_after_insert after insert on public.reports
@@ -647,6 +675,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare pid uuid;
 begin
   perform public.require_active_user();
+  perform public.require_can_post();
   perform public.rate_limit('post');
   if p_days not in (1,3,7,14,30) then raise exception 'invalid_duration'; end if;
   if coalesce(array_length(p_tag_ids, 1), 0) not between 1 and 2 then raise exception 'tags_required'; end if;
@@ -963,7 +992,7 @@ returns void language plpgsql security definer set search_path = public as $$
 declare r reports%rowtype; v_email text; v_until timestamptz; v_n int;
 begin
   if not public.is_staff() then raise exception 'forbidden' using errcode = '42501'; end if;
-  if p_action not in ('dismiss','hide','delete','warn','suspend_3','suspend_7','suspend_30','ban') then
+  if p_action not in ('dismiss','hide','delete','warn','suspend_3','suspend_7','suspend_30','ban','mute_1','mute_3','mute_7') then
     raise exception 'invalid_action';
   end if;
   if p_action in ('suspend_7','suspend_30','ban') and not public.is_admin() then
@@ -980,6 +1009,17 @@ begin
    order by id for update;
   select * into r from reports where id = p_report;      -- baca ulang setelah kunci didapat
   if r.status <> 'pending' then raise exception 'report_not_pending'; end if;
+  -- Staf tidak boleh menindak dirinya sendiri; moderator tidak boleh menindak staf lain;
+  -- admin biasa tidak boleh menindak admin lain; hanya super admin yang boleh menindak admin/moderator mana pun (selain dirinya).
+  -- (Mengabaikan laporan tetap boleh.)
+  if p_action <> 'dismiss' and r.target_user_id is not null then
+    if r.target_user_id = auth.uid() then raise exception 'own_content' using errcode = '42501'; end if;
+    if exists (select 1 from profiles t where t.id = r.target_user_id
+                and ((t.role = 'admin' and not public.is_super_admin())
+                     or (t.role = 'moderator' and not public.is_admin()))) then
+      raise exception 'forbidden' using errcode = '42501';
+    end if;
+  end if;
 
   if p_action = 'dismiss' then
     if r.target_type = 'post' then
@@ -1004,11 +1044,14 @@ begin
     end if;
   end if;
 
-  if p_action in ('warn','suspend_3','suspend_7','suspend_30','ban') and r.target_user_id is not null then
+  if p_action in ('warn','suspend_3','suspend_7','suspend_30','ban','mute_1','mute_3','mute_7') and r.target_user_id is not null then
     insert into user_strikes (user_id, report_id, action, note, created_by, expires_at)
     values (r.target_user_id, r.id, p_action, p_note, auth.uid(), now() + interval '180 days');
     update profiles set strike_count = strike_count + 1 where id = r.target_user_id;
-    if p_action like 'suspend_%' then
+    if p_action like 'mute_%' then
+      update profiles set muted_until = now() + make_interval(days => split_part(p_action, '_', 2)::int)
+       where id = r.target_user_id;
+    elsif p_action like 'suspend_%' then
       v_until := now() + make_interval(days => split_part(p_action, '_', 2)::int);
       update profiles set status = 'suspended', suspended_until = v_until where id = r.target_user_id;
     elsif p_action = 'ban' then

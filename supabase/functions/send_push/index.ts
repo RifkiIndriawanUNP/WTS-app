@@ -25,6 +25,7 @@ const TEXT: Record<string, [string, string]> = {
   product_sold: ["Produk terjual", "Produk yang kamu minati sudah terjual"],
   product_expiring: ["Produkmu akan hilang", "Perpanjang agar tetap tampil"],
   post_expiring: ["Postinganmu akan hilang", "Postinganmu segera berakhir"],
+  report_new: ["Laporan baru", "Ada laporan baru yang perlu ditinjau"],
   moderation: ["Pemberitahuan moderasi", "Ada tindakan moderasi pada kontenmu"],
   account_inactive_warning: ["Akun akan dihapus", "Login untuk mempertahankan akunmu"],
 };

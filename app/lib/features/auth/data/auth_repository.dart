@@ -42,19 +42,13 @@ class VerifyResult {
 /// FakeAuthRepository; implementasi Supabase (auth.signInWithOtp, tabel
 /// profiles, RPC delete_my_account, touch_last_login) dibuat kemudian.
 ///
-/// Untuk Supabase: login Google TIDAK dipakai (kontrak hanya email OTP).
-/// Tombol Google di UI hanyalah simulasi lokal dan dihapus saat integrasi.
+/// Masuk hanya lewat email kampus + kode OTP (tidak ada login Google).
 abstract class AuthRepository {
-  /// Tombol "Lanjut dengan Google" hanya tampil bila true (hanya mode lokal).
-  bool get supportsGoogle;
-
   Future<UserProfile?> restoreSession();
 
   Future<void> sendOtp(String email);
 
   Future<VerifyResult> verifyOtp({required String email, required String code});
-
-  Future<VerifyResult> signInWithGoogle({required String email});
 
   Future<bool> isUsernameAvailable(String username);
 

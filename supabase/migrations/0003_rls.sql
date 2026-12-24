@@ -70,7 +70,7 @@ grant select on public.posts_public, public.comments_public, public.profiles_pub
 -- ---------- 3. GRANT FUNGSI ----------
 -- helper yang dipakai policy
 grant execute on function
-  public.is_staff(), public.is_admin(), public.is_active_user(), public.is_internal(),
+  public.is_staff(), public.is_admin(), public.is_super_admin(), public.is_muted(), public.is_active_user(), public.is_internal(),
   public.is_blocked_between(uuid, uuid), public.is_dm_member(uuid), public.is_market_member(uuid),
   public.is_chat_member(text, uuid), public.is_post_visible(uuid), public.can_comment(uuid),
   public.is_comment_visible(uuid), public.is_product_visible(uuid), public.can_send_dm(uuid),

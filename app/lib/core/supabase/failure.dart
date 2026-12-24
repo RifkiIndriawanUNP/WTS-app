@@ -16,11 +16,13 @@ class Failure implements Exception {
 const _messages = <String, String>{
   // Akun / umum
   'account_inactive': 'Akunmu sedang ditangguhkan atau tidak aktif.',
+  'account_muted': 'Akunmu sedang dibisukan moderator, jadi belum bisa posting atau berkomentar.',
   'account_not_deletable': 'Akun ini tidak bisa dihapus.',
   'forbidden': 'Kamu tidak punya akses.',
   'admin_only': 'Hanya admin yang bisa melakukan ini.',
   'not_found': 'Data tidak ditemukan.',
   'user_not_found': 'Pengguna tidak ditemukan.',
+  'own_content': 'Kamu tidak bisa menindak dirimu sendiri.',
   'invalid_state': 'Aksi tidak valid pada status saat ini.',
   'invalid_action': 'Aksi tidak valid.',
   'invalid_target': 'Sasaran aksi tidak valid.',

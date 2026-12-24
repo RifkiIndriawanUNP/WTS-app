@@ -97,6 +97,12 @@ void main() {
       expect(n.body, 'spam');
     });
 
+    test('laporan baru untuk staf membuka antrean moderasi', () {
+      final n = notificationFromRow(row('report_new', {'report_id': 'r1'}))!;
+      expect(n.route, '/moderation');
+      expect(n.type, NotifType.report);
+    });
+
     test('tipe tidak dikenal tetap tampil sebagai notifikasi umum', () {
       final n = notificationFromRow(row('tipe_baru'))!;
       expect(n.type, NotifType.system);

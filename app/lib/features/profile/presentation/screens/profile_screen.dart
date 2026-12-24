@@ -15,6 +15,7 @@ import '../../../timeline/domain/post.dart';
 import '../../../timeline/presentation/providers/feed_providers.dart';
 import '../../../timeline/presentation/screens/post_detail_screen.dart';
 import '../../../timeline/presentation/widgets/post_actions.dart';
+import '../../data/block_repository.dart';
 import '../../data/profile_repository.dart';
 import '../../domain/public_profile.dart';
 import '../providers/profile_providers.dart';
@@ -382,6 +383,53 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _toggleBlock(bool blockedNow) async {
+    final name = _username ?? '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          blockedNow ? 'Buka blokir @$name?' : 'Blokir @$name?',
+        ),
+        content: Text(
+          blockedNow
+              ? 'Kalian bisa saling melihat postingan dan chat lagi.'
+              : 'Kalian tidak akan saling melihat postingan, produk, atau '
+                    'chat. Kamu bisa membuka blokir dari Pengaturan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(blockedNow ? 'Buka blokir' : 'Blokir'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) {
+      return;
+    }
+    try {
+      final repo = ref.read(blockRepositoryProvider);
+      if (blockedNow) {
+        await repo.unblock(name);
+      } else {
+        await repo.block(name);
+      }
+      ref.invalidate(blockedUsersProvider);
+      if (mounted) {
+        _snack(blockedNow ? 'Blokir dibuka' : '@$name diblokir');
+      }
+    } on BlockException catch (e) {
+      if (mounted) {
+        _snack(e.message);
+      }
+    }
+  }
+
   Future<void> _reportUser() async {
     final sent = await showReportSheet(
       context,
@@ -477,6 +525,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onSettings: _openSettings,
             onShare: () => showShareProfileSheet(context, profile: profile),
             onReport: _reportUser,
+            onBlock: own
+                ? null
+                : () => _toggleBlock(
+                    ref
+                            .read(blockedUsersProvider)
+                            .asData
+                            ?.value
+                            .any((b) => b.username == _username) ??
+                        false,
+                  ),
+            isBlocked: own
+                ? false
+                : (ref
+                          .watch(blockedUsersProvider)
+                          .asData
+                          ?.value
+                          .any((b) => b.username == profile.username) ??
+                      false),
             onModerate: (!own && (_me?.isModerator ?? false))
                 ? () => showUserModerationTools(
                     context,

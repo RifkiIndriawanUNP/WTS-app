@@ -59,9 +59,6 @@ class FakeAuthRepository implements AuthRepository {
   static const String _adminEmail = 'admin@nusaputra.ac.id';
   static const String _modEmail = 'mod@nusaputra.ac.id';
 
-  @override
-  bool get supportsGoogle => true;
-
   final Map<String, _OtpEntry> _otps = {};
 
   Future<void> _delay([Duration? d]) => Future<void>.delayed(d ?? latency);
@@ -191,16 +188,6 @@ class FakeAuthRepository implements AuthRepository {
     }
 
     _otps.remove(e); // kode hanya bisa dipakai sekali
-    return _afterAuth(e);
-  }
-
-  @override
-  Future<VerifyResult> signInWithGoogle({required String email}) async {
-    await _delay();
-    final e = Validators.normalizeEmail(email);
-    if (!Validators.isCampusEmail(e)) {
-      return const VerifyResult(VerifyOutcome.invalidDomain);
-    }
     return _afterAuth(e);
   }
 

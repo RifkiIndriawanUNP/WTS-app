@@ -8,8 +8,10 @@ import '../../dummy/dummy.dart';
 import '../../features/auth/data/fake_auth_repository.dart';
 import '../../features/auth/domain/user_profile.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
+import '../../features/moderation/presentation/providers/report_providers.dart';
 import '../../features/notifications/preview/fake_notification_wiring.dart';
 import '../../features/notifications/presentation/notification_providers.dart';
+import '../../features/profile/presentation/providers/profile_providers.dart';
 import '../../shared/widgets/widgets.dart';
 import '../router/navigator_keys.dart';
 import '../theme/app_theme.dart';
@@ -37,6 +39,9 @@ void runFeaturePreview({
       overrides: [
         authRepositoryProvider.overrideWithValue(_SignedInAuth()),
         notificationRepositoryProvider.overrideWith(buildFakeNotifications),
+        reportRepositoryProvider.overrideWith(buildFakeReportRepository),
+        adminToolsRepositoryProvider.overrideWith(buildFakeAdminTools),
+        blockRepositoryProvider.overrideWith(buildFakeBlocks),
         ...overrides,
       ],
       child: _PreviewHost(initialLocation: initialLocation, routes: routes),

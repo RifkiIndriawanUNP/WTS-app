@@ -64,6 +64,8 @@ create table public.profiles (
   status             account_status not null default 'active',
   suspended_until    timestamptz,
   strike_count       smallint not null default 0,
+  muted_until        timestamptz,                                    -- dibisukan: tidak bisa posting/komentar sampai waktu ini
+  is_super_admin     boolean not null default false,                 -- 1 admin tertinggi; hanya diatur lewat SQL (OPS)
   dm_privacy         text not null default 'all' check (dm_privacy in ('all','none')),
   notif_prefs        jsonb not null default '{}'::jsonb,
   sold_total         int not null default 0,

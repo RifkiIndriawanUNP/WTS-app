@@ -71,13 +71,6 @@ class AuthController extends Notifier<AuthState> {
     return result;
   }
 
-  Future<VerifyResult> signInWithGoogle({required String email}) async {
-    final e = Validators.normalizeEmail(email);
-    final result = await _repo.signInWithGoogle(email: e);
-    _apply(result, e);
-    return result;
-  }
-
   void _apply(VerifyResult result, String email) {
     switch (result.outcome) {
       case VerifyOutcome.existingUser:

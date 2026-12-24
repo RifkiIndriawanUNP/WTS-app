@@ -23,6 +23,8 @@ class ProfileHeader extends StatelessWidget {
     this.onSettings,
     this.onShare,
     this.onReport,
+    this.onBlock,
+    this.isBlocked = false,
     this.onModerate,
     this.onChat,
     this.onSaved,
@@ -43,6 +45,10 @@ class ProfileHeader extends StatelessWidget {
   final VoidCallback? onSettings;
   final VoidCallback? onShare;
   final VoidCallback? onReport;
+
+  /// Blokir / buka blokir akun ini (profil orang lain).
+  final VoidCallback? onBlock;
+  final bool isBlocked;
 
   /// Alat moderasi (hanya untuk moderator/admin di profil orang lain).
   final VoidCallback? onModerate;
@@ -175,6 +181,19 @@ class ProfileHeader extends StatelessWidget {
                           tooltip: 'Alat moderasi',
                           fill: Colors.white.withValues(alpha: 0.9),
                           onTap: onModerate,
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      if (onBlock != null) ...[
+                        CircleIconButton(
+                          icon: isBlocked
+                              ? Icons.lock_open_rounded
+                              : Icons.block_rounded,
+                          size: 40,
+                          iconSize: 20,
+                          tooltip: isBlocked ? 'Buka blokir' : 'Blokir pengguna',
+                          fill: Colors.white.withValues(alpha: 0.9),
+                          onTap: onBlock,
                         ),
                         const SizedBox(width: 12),
                       ],
