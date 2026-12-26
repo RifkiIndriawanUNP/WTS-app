@@ -5,7 +5,6 @@ import 'package:wts/core/theme/app_colors.dart';
 import 'package:wts/features/market/presentation/market_providers.dart';
 import 'package:wts/shared/widgets/soft_ui.dart';
 import 'package:wts/features/market/presentation/product_card.dart';
-import 'package:wts/shared/models/app_user.dart';
 import 'package:wts/shared/widgets/app_icons.dart';
 
 /// Isi tab "Barang" di Profil: barang aktif milik [username] dari Market
@@ -22,7 +21,7 @@ class ProfileProductsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(productsProvider);
+    final async = ref.watch(sellerProductsProvider(username));
     return async.when(
       loading: () => const Padding(
         padding: EdgeInsets.all(32),
@@ -32,13 +31,9 @@ class ProfileProductsSection extends ConsumerWidget {
         title: 'Gagal memuat barang',
         message: 'Coba buka lagi sebentar lagi.',
         action: 'Coba lagi',
-        onAction: () => ref.invalidate(productsProvider),
+        onAction: () => ref.invalidate(sellerProductsProvider(username)),
       ),
-      data: (all) {
-        final list = [
-          for (final p in all)
-            if (userById(p.sellerId).username == username) p,
-        ];
+      data: (list) {
         if (list.isEmpty) {
           return _Note(
             title: 'Belum ada produk',

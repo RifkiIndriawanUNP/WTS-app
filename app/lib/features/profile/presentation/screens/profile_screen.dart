@@ -15,11 +15,13 @@ import '../../../timeline/domain/post.dart';
 import '../../../timeline/presentation/providers/feed_providers.dart';
 import '../../../timeline/presentation/screens/post_detail_screen.dart';
 import '../../../timeline/presentation/widgets/post_actions.dart';
+import '../../data/block_repository.dart';
 import '../../data/profile_repository.dart';
 import '../../domain/public_profile.dart';
 import '../providers/profile_providers.dart';
 import '../../../../core/router/nav_collapse.dart';
 import '../widgets/avatar_picker.dart';
+import '../widgets/banner_picker.dart';
 import '../widgets/profile_content.dart';
 import '../widgets/profile_header.dart';
 import '../widgets/profile_tab_bar.dart';
@@ -317,6 +319,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _setBanner() async {
+    final me = _me;
+    if (me == null) {
+      return;
+    }
+    final pick = await pickBanner(context, canRemove: me.bannerPath != null);
+    if (pick == null || !mounted) {
+      return;
+    }
+    try {
+      await ref.read(authControllerProvider.notifier).setBanner(pick.path);
+      if (mounted) {
+        _snack(pick.path == null ? 'Sampul dihapus' : 'Sampul diperbarui');
+      }
+    } on AuthException catch (e) {
+      if (mounted) {
+        _snack(e.message);
+      }
+    }
+  }
+
   void _openSettings() {
     Navigator.of(context)
         .push<void>(MaterialPageRoute(builder: (_) => const SettingsScreen()));
@@ -360,6 +383,53 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _toggleBlock(bool blockedNow) async {
+    final name = _username ?? '';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          blockedNow ? 'Buka blokir @$name?' : 'Blokir @$name?',
+        ),
+        content: Text(
+          blockedNow
+              ? 'Kalian bisa saling melihat postingan dan chat lagi.'
+              : 'Kalian tidak akan saling melihat postingan, produk, atau '
+                    'chat. Kamu bisa membuka blokir dari Pengaturan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(blockedNow ? 'Buka blokir' : 'Blokir'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) {
+      return;
+    }
+    try {
+      final repo = ref.read(blockRepositoryProvider);
+      if (blockedNow) {
+        await repo.unblock(name);
+      } else {
+        await repo.block(name);
+      }
+      ref.invalidate(blockedUsersProvider);
+      if (mounted) {
+        _snack(blockedNow ? 'Blokir dibuka' : '@$name diblokir');
+      }
+    } on BlockException catch (e) {
+      if (mounted) {
+        _snack(e.message);
+      }
+    }
+  }
+
   Future<void> _reportUser() async {
     final sent = await showReportSheet(
       context,
@@ -377,11 +447,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     username: me.username,
     displayName: me.displayName,
     angkatan: me.angkatan,
+    isOfficial: me.isOfficial,
     role: me.role,
     joinedAt: me.createdAt,
     prodiName: me.prodiName,
     bio: me.bio,
     avatarPath: me.avatarPath,
+    bannerPath: me.bannerPath,
   );
 
   @override
@@ -448,10 +520,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             savedCountLabel: savedCountLabel,
             onBack: () => Navigator.of(context).maybePop(),
             onSetPhoto: _setPhoto,
+            onSetBanner: _setBanner,
             onEditInfo: _editInfo,
             onSettings: _openSettings,
             onShare: () => showShareProfileSheet(context, profile: profile),
             onReport: _reportUser,
+            onBlock: own
+                ? null
+                : () => _toggleBlock(
+                    ref
+                            .read(blockedUsersProvider)
+                            .asData
+                            ?.value
+                            .any((b) => b.username == _username) ??
+                        false,
+                  ),
+            isBlocked: own
+                ? false
+                : (ref
+                          .watch(blockedUsersProvider)
+                          .asData
+                          ?.value
+                          .any((b) => b.username == profile.username) ??
+                      false),
             onModerate: (!own && (_me?.isModerator ?? false))
                 ? () => showUserModerationTools(
                     context,

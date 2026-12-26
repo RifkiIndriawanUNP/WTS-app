@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:wts/core/utils/device_location.dart';
 import 'package:wts/core/utils/guard.dart';
 import 'package:wts/features/chat/domain/chat_models.dart';
 import 'package:wts/features/chat/presentation/message_widgets.dart';
@@ -60,9 +61,16 @@ Future<void> _sharePhoto(
 
   if (photo == null || !context.mounted) return;
 
+  // Bytes dibaca di sini (aman untuk web); repo online mengunggahnya, repo
+  // palsu memakai path lokal.
+  final bytes = await photo.readAsBytes();
+  if (!context.mounted) return;
   await guarded(
     context,
-    () => send(MessageType.image, meta: {'imagePath': photo.path}),
+    () => send(
+      MessageType.image,
+      meta: {'imagePath': photo.path, 'imageBytes': bytes},
+    ),
   );
 }
 
@@ -71,14 +79,22 @@ Future<void> _shareLocation(BuildContext context, SendMessageFn send) async {
     context,
     title: 'Bagikan lokasi?',
     message:
-        'Lokasi dikirim sekali saja (tanpa pelacakan). '
-        'Saat ini memakai koordinat contoh sampai geolocator dipasang.',
+        'Posisimu saat ini dikirim sekali saja (tanpa pelacakan) dan terlihat '
+        'oleh lawan bicara di chat ini.',
     confirmLabel: 'Bagikan',
   );
   if (!ok || !context.mounted) return;
+  final ({double lat, double lng}) here;
+  try {
+    here = await currentDeviceLocation();
+  } on LocationUnavailable catch (e) {
+    if (context.mounted) showSnack(context, e.message);
+    return;
+  }
+  if (!context.mounted) return;
   await guarded(
     context,
-    () => send(MessageType.location, meta: {'lat': -6.9040, 'lng': 106.9260}),
+    () => send(MessageType.location, meta: {'lat': here.lat, 'lng': here.lng}),
   );
 }
 

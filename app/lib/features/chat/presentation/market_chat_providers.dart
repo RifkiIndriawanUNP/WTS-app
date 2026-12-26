@@ -1,34 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wts/core/session/session.dart';
-import 'package:wts/features/chat/data/fake_market_chat_repository.dart';
+import 'package:wts/core/supabase/supabase_providers.dart';
+import 'package:wts/features/chat/data/supabase_market_chat_repository.dart';
 import 'package:wts/features/chat/domain/market_chat.dart';
 import 'package:wts/features/chat/domain/market_chat_repository.dart';
 import 'package:wts/features/market/presentation/market_providers.dart';
-import 'package:wts/features/notifications/data/fake_notification_repository.dart';
-import 'package:wts/features/notifications/presentation/notification_providers.dart';
 
-/// Sementara memakai repository palsu. Nanti diganti implementasi Supabase.
+/// Online (Supabase). Preview memakai override berisi FakeMarketChatRepository
+/// (lihat lib/main_preview.dart dan preview chat/market).
 ///
-/// Dibangun ulang saat akun berganti (isi awal = chat akun itu dari data
-/// contoh terpusat). Notifikasi dari lawan bicara masuk ke notifikasi akun ini.
+/// Dibangun ulang saat akun berganti supaya data akun lama tidak terbawa.
+/// Setelah aksi yang mengubah status produk, cache Market disegarkan.
 final marketChatRepositoryProvider = Provider<MarketChatRepository>((ref) {
-  final me = ref.watch(currentUserIdProvider);
-  return FakeMarketChatRepository(
-    market: ref.read(marketRepositoryProvider),
-    meId: me,
-    onNotify: (type, category, title, body, actorId, route) {
-      final repo = ref.read(notificationRepositoryProvider);
-      if (repo is FakeNotificationRepository) {
-        repo.add(
-          type: type,
-          category: category,
-          title: title,
-          body: body,
-          recipientId: me,
-          actorId: actorId,
-          route: route,
-        );
-      }
+  return SupabaseMarketChatRepository(
+    ref.watch(supabaseProvider),
+    meId: ref.watch(currentUserIdProvider),
+    onProductChanged: (productId) {
+      if (!ref.mounted) return;
+      unawaited(
+        ref
+            .read(marketRepositoryProvider)
+            .fetchProduct(productId)
+            .then<void>((_) {})
+            .catchError((_) {}),
+      );
     },
   );
 });

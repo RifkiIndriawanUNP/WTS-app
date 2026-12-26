@@ -28,10 +28,11 @@ class UserModerationInfo {
 /// laporan): takedown postingan, hapus komentar, peringatan, bisukan,
 /// suspend, blokir, dan melihat identitas penulis anonim.
 ///
-/// Kontrak backend: satu RPC `admin_act` yang memeriksa peran di server
-/// (moderator: konten, peringatan, bisu; admin: + suspend, blokir, identitas)
+/// Kontrak backend: RPC `staff_act` (konten/akun), `admin_restore_user` dan
+/// `admin_reveal_author`, yang memeriksa peran di server (moderator: konten,
+/// peringatan, suspend 3 hari; admin: + suspend lama, blokir, identitas)
 /// dan menulis audit. Kode galat: `forbidden`, `invalid`, `not_found`,
-/// `own_content`.
+/// `own_content`, `unsupported`.
 abstract class AdminToolsRepository {
   /// Tindakan pada konten [target] (post/komentar) beserta penulisnya.
   /// Mengembalikan true bila konten ikut disembunyikan.

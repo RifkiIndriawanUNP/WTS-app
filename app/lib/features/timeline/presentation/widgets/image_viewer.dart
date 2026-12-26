@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/home_ui.dart';
 import '../../../../core/utils/format.dart';
+import '../../../../core/utils/image_downloader.dart';
 import '../../data/post_repository.dart';
 import '../../domain/post.dart';
 import '../providers/feed_providers.dart';
@@ -89,6 +90,18 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _download() async {
+    final path = widget.images[_index].path;
+    if (path == null) {
+      return;
+    }
+    _snack('Mengunduh…');
+    final message = await ImageDownloader.save(path, fileName: 'wts');
+    if (mounted) {
+      _snack(message);
+    }
   }
 
   void _publish(Post p) {
@@ -278,6 +291,16 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
                               ),
                             ),
                           ),
+                        if (widget.images[_index].path != null) ...[
+                          const SizedBox(width: 10),
+                          HomeCircleButton(
+                            icon: Icons.download_rounded,
+                            iconSize: 24,
+                            size: 44,
+                            tooltip: 'Unduh gambar',
+                            onTap: _download,
+                          ),
+                        ],
                         if (post != null) ...[
                           const SizedBox(width: 10),
                           Builder(

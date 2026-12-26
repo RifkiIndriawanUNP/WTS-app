@@ -6,7 +6,7 @@ import 'package:wts/features/auth/domain/user_profile.dart';
 import 'package:wts/features/chat/domain/chat_models.dart';
 import 'package:wts/features/chat/domain/market_chat.dart';
 import 'package:wts/features/chat/domain/market_chat_repository.dart';
-import 'package:wts/features/market/domain/market_repository.dart';
+import 'package:wts/features/market/data/fake_market_repository.dart';
 import 'package:wts/features/market/domain/product.dart';
 import 'package:wts/features/notifications/domain/app_notification.dart';
 import 'package:wts/shared/models/app_user.dart';
@@ -46,7 +46,7 @@ class FakeMarketChatRepository implements MarketChatRepository {
     _chats.addAll(_seed());
   }
 
-  final MarketRepository _market;
+  final FakeMarketRepository _market;
 
   /// Akun yang sedang masuk; isi awal chat tiap akun dari
   /// `lib/dummy/dummy_chats.dart` (repo dibangun ulang saat akun berganti).

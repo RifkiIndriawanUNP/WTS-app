@@ -276,7 +276,7 @@ const List<DummyMarketChat> kDummyMarketChats = [
       DummyChatMessage('v4', 'ilham_r', MessageType.offer, Duration(hours: 1), body: 'Rp4.000.000', offerId: 'o4', unread: true),
     ],
     offers: [
-      DummyOffer(id: 'o4', from: 'ilham_r', price: 4000000, status: OfferStatus.pending, ago: Duration(hours: 1), place: 'Lobby Gedung'),
+      DummyOffer(id: 'o4', from: 'ilham_r', price: 4000000, status: OfferStatus.pending, ago: Duration(hours: 1), place: 'Lobby Gedung Utama'),
     ],
   ),
   // Admin menyelidiki penjual yang dilaporkan penipuan (barang m7).

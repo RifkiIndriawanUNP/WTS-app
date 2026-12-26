@@ -101,6 +101,14 @@ class FakeNotificationRepository implements NotificationRepository {
     _store.notify();
   }
 
+  final Map<String, bool> _prefs = {};
+
+  @override
+  Future<Map<String, bool>> loadPrefs() async => Map.of(_prefs);
+
+  @override
+  Future<void> savePrefs(Map<String, bool> prefs) async => _prefs.addAll(prefs);
+
   @override
   Future<void> markRead(String id) async {
     final i = _items.indexWhere((n) => n.id == id);

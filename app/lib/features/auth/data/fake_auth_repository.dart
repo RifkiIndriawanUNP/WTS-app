@@ -191,16 +191,6 @@ class FakeAuthRepository implements AuthRepository {
     return _afterAuth(e);
   }
 
-  @override
-  Future<VerifyResult> signInWithGoogle({required String email}) async {
-    await _delay();
-    final e = Validators.normalizeEmail(email);
-    if (!Validators.isCampusEmail(e)) {
-      return const VerifyResult(VerifyOutcome.invalidDomain);
-    }
-    return _afterAuth(e);
-  }
-
   Future<VerifyResult> _afterAuth(String email) async {
     final users = await _loadUsers();
     final json = users[email];
@@ -313,6 +303,7 @@ class FakeAuthRepository implements AuthRepository {
     int? prodiId,
     String? bio,
     String? avatarPath,
+    int? angkatan,
   }) async {
     await _delay();
     final e = Validators.normalizeEmail(email);
@@ -369,14 +360,35 @@ class FakeAuthRepository implements AuthRepository {
       prodiId: prodiId,
       prodiName: findFakeProdi(prodiId)?.name,
       displayName: current.displayName,
-      angkatan: current.angkatan,
+      angkatan: angkatan ?? current.angkatan,
+      isOfficial: current.isOfficial,
       avatarPath: avatarPath,
+      bannerPath: current.bannerPath,
       bio: cleanBio.isEmpty ? null : cleanBio,
       usernameChangedAt: usernameChangedAt,
     );
     users[e] = updated.toJson();
     await _saveUsers(users);
     return updated;
+  }
+
+  @override
+  Future<UserProfile> setBanner({
+    required String email,
+    String? bannerPath,
+  }) async {
+    await _delay();
+    final e = Validators.normalizeEmail(email);
+    final users = await _loadUsers();
+    final raw = users[e];
+    if (raw == null) {
+      throw const AuthException('Akun tidak ditemukan', code: 'not_found');
+    }
+    final json = Map<String, dynamic>.from(raw as Map)
+      ..['bannerPath'] = bannerPath;
+    users[e] = json;
+    await _saveUsers(users);
+    return UserProfile.fromJson(json);
   }
 
   @override

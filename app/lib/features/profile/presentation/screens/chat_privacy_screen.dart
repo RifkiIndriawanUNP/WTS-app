@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/profile_settings_providers.dart';
 import '../../../../shared/widgets/app_ui.dart';
 
-/// "Siapa yang bisa chat kamu": pilih satu dari tiga opsi.
+/// "Siapa yang bisa chat kamu": pilih satu dari dua opsi.
 class ChatPrivacyScreen extends ConsumerWidget {
   const ChatPrivacyScreen({super.key});
 

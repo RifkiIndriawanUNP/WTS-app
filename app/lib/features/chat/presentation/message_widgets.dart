@@ -2,13 +2,16 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:wts/core/utils/format.dart';
 import 'package:wts/features/chat/domain/chat_models.dart';
+import 'package:wts/features/chat/presentation/chat_image_providers.dart';
 import 'package:wts/features/chat/presentation/chat_ui.dart';
 import 'package:wts/features/chat/presentation/link_utils.dart';
 import 'package:wts/shared/models/app_user.dart';
 import 'package:wts/shared/widgets/app_icons.dart';
+import 'package:wts/shared/widgets/simple_image_viewer.dart';
 
 // ------------------------------------------------------------------ daftar
 
@@ -651,7 +654,7 @@ class _Quote extends StatelessWidget {
   }
 }
 
-class _ImageBubble extends StatelessWidget {
+class _ImageBubble extends ConsumerWidget {
   const _ImageBubble({required this.message});
 
   final ChatMessage message;
@@ -669,15 +672,51 @@ class _ImageBubble extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final path = message.meta['imagePath'] as String?;
-    final Widget image = (path == null || path.isEmpty)
-        ? _placeholder()
-        : Image.file(
-            File(path),
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => _placeholder(),
-          );
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Online: meta.path di bucket privat -> URL bertanda tangan.
+    // Repo palsu / preview: meta.imagePath = berkas lokal.
+    final remote = message.meta['path'] as String?;
+    final local = message.meta['imagePath'] as String?;
+    String? source;
+    Widget image;
+    if (remote != null && remote.isNotEmpty) {
+      final url = ref.watch(chatImageUrlProvider(remote));
+      source = url.value;
+      image = url.when(
+        data: (u) => Image.network(
+          u,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _placeholder(),
+          loadingBuilder: (_, child, progress) =>
+              progress == null ? child : _placeholder(),
+        ),
+        loading: _placeholder,
+        error: (_, _) => _placeholder(),
+      );
+    } else if (local != null && local.isNotEmpty) {
+      source = local;
+      image = Image.file(
+        File(local),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _placeholder(),
+      );
+    } else {
+      image = _placeholder();
+    }
+    return GestureDetector(
+      onTap: source == null
+          ? null
+          : () => showSimpleImageViewer(
+              context,
+              source: source!,
+              title: 'Foto chat',
+              fileName: 'wts_chat',
+            ),
+      child: _frame(image),
+    );
+  }
+
+  Widget _frame(Widget image) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: SizedBox(

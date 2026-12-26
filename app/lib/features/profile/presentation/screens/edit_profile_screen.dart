@@ -14,7 +14,9 @@ import '../../../../shared/widgets/widgets.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/domain/user_profile.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../domain/angkatan.dart';
 import '../../domain/prodi.dart';
+import '../providers/profile_providers.dart';
 import '../widgets/avatar_picker.dart';
 import '../../../../shared/widgets/app_icons.dart';
 
@@ -37,7 +39,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _bio = TextEditingController(
     text: _user.bio ?? '',
   );
-  late Prodi? _prodi = findFakeProdi(_user.prodiId);
+  late Prodi? _prodi = _user.prodiId == null
+      ? null
+      : Prodi(_user.prodiId!, _user.prodiName ?? '');
+  late int? _angkatan = _user.angkatan;
   late String? _avatarPath = _user.avatarPath;
 
   Timer? _debounce;
@@ -93,12 +98,31 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     });
   }
 
+  Future<List<Prodi>> _loadProdi() async {
+    try {
+      return await ref.read(prodiListProvider.future);
+    } catch (_) {
+      ref.invalidate(prodiListProvider);
+      if (mounted) {
+        setState(
+          () => _formError =
+              'Daftar program studi gagal dimuat. Periksa koneksimu.',
+        );
+      }
+      return const [];
+    }
+  }
+
   Future<void> _pickProdi() async {
     FocusScope.of(context).unfocus();
+    final list = await _loadProdi();
+    if (list.isEmpty || !mounted) {
+      return;
+    }
     final result = await showOptionPicker(
       context,
       title: 'Pilih program studi',
-      options: [for (final p in kFakeProdi) p.name],
+      options: [for (final p in list) p.name],
       selected: _prodi?.name,
       allowClear: true,
     );
@@ -106,12 +130,28 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       return;
     }
     setState(() {
+      _formError = null;
       if (result.isEmpty) {
         _prodi = null;
       } else {
-        _prodi = kFakeProdi.firstWhere((p) => p.name == result);
+        _prodi = list.firstWhere((p) => p.name == result);
       }
     });
+  }
+
+  Future<void> _pickAngkatan() async {
+    FocusScope.of(context).unfocus();
+    final years = angkatanChoices(count: 10).reversed.toList();
+    final result = await showOptionPicker(
+      context,
+      title: 'Pilih angkatan',
+      options: [for (final y in years) '$y'],
+      selected: _angkatan?.toString(),
+    );
+    if (result == null || !mounted) {
+      return;
+    }
+    setState(() => _angkatan = int.tryParse(result));
   }
 
   Future<void> _pickPhoto() async {
@@ -124,6 +164,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   bool get _changed =>
       Validators.normalizeUsername(_username.text) != _user.username ||
       _prodi?.id != _user.prodiId ||
+      _angkatan != _user.angkatan ||
       _bio.text.trim() != (_user.bio ?? '') ||
       _avatarPath != _user.avatarPath;
 
@@ -153,6 +194,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             prodiId: _prodi?.id,
             bio: bio.isEmpty ? null : bio,
             avatarPath: _avatarPath,
+            angkatan: _angkatan,
           );
       if (mounted) {
         Navigator.of(context).pop(true);
@@ -317,6 +359,14 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       prefixIcon: Icons.school_outlined,
                       value: _prodi?.name,
                       onTap: _pickProdi,
+                    ),
+                    const SizedBox(height: 16),
+                    GlassSelectField(
+                      label: 'Angkatan (opsional)',
+                      hintText: 'Pilih angkatan',
+                      prefixIcon: Icons.calendar_today_outlined,
+                      value: _angkatan?.toString(),
+                      onTap: _pickAngkatan,
                     ),
                     const SizedBox(height: 16),
                     GlassTextArea(

@@ -13,8 +13,8 @@ const double kMaxImageAspect = 16 / 9;
 /// Rasio cadangan (gambar contoh / ukuran belum diketahui).
 const double kFallbackImageAspect = 16 / 10;
 
-ImageProvider? _providerFor(PostImage image) {
-  final path = image.path;
+ImageProvider? _providerFor(PostImage image, {bool thumb = false}) {
+  final path = thumb ? (image.thumbPath ?? image.path) : image.path;
   if (path == null) {
     return null;
   }
@@ -31,15 +31,19 @@ class PostImageView extends StatelessWidget {
     super.key,
     required this.image,
     this.fit = BoxFit.cover,
+    this.preferThumb = false,
   });
 
   final PostImage image;
   final BoxFit fit;
 
+  /// Pakai thumbnail bila ada (daftar/feed). Penampil layar penuh: false.
+  final bool preferThumb;
+
   @override
   Widget build(BuildContext context) {
     const placeholder = HomeImagePlaceholder();
-    final provider = _providerFor(image);
+    final provider = _providerFor(image, thumb: preferThumb);
     if (provider == null) {
       return placeholder;
     }
@@ -141,10 +145,16 @@ class _AspectResolverState extends State<_AspectResolver> {
 /// 16:9). Beberapa gambar bisa digeser, dengan penanda "1/3" dan titik.
 /// Ketuk gambar untuk membuka penampil layar penuh (ukuran asli).
 class PostImageGallery extends StatefulWidget {
-  const PostImageGallery({super.key, required this.images, this.onTap});
+  const PostImageGallery({
+    super.key,
+    required this.images,
+    this.onTap,
+    this.preferThumb = false,
+  });
 
   final List<PostImage> images;
   final ValueChanged<int>? onTap;
+  final bool preferThumb;
 
   @override
   State<PostImageGallery> createState() => _PostImageGalleryState();
@@ -182,7 +192,10 @@ class _PostImageGalleryState extends State<PostImageGallery> {
                 onPageChanged: (i) => setState(() => _index = i),
                 itemBuilder: (context, i) => GestureDetector(
                   onTap: widget.onTap == null ? null : () => widget.onTap!(i),
-                  child: PostImageView(image: widget.images[i]),
+                  child: PostImageView(
+                    image: widget.images[i],
+                    preferThumb: widget.preferThumb,
+                  ),
                 ),
               ),
               if (count > 1) ...[

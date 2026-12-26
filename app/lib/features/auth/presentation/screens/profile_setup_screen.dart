@@ -11,7 +11,9 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../shared/widgets/glass_sheet.dart';
 import '../../../../shared/widgets/user_avatar.dart';
+import '../../../profile/domain/angkatan.dart';
 import '../../../profile/domain/prodi.dart';
+import '../../../profile/presentation/providers/profile_providers.dart';
 import '../../auth_routes.dart';
 import '../../data/auth_repository.dart';
 import '../../domain/user_profile.dart';
@@ -22,8 +24,9 @@ import '../../../../shared/widgets/app_icons.dart';
 
 enum _UsernameStatus { idle, invalid, checking, available, taken }
 
-/// Pilihan angkatan seperti pada desain. Ubah daftar ini bila perlu.
-const List<int> _angkatanOptions = [2021, 2022, 2023, 2024];
+/// Pilihan angkatan: 4 tahun terakhir sampai tahun berjalan (mengikuti tanggal
+/// perangkat). Angkatan yang lebih lama bisa diubah di Edit Profil.
+final List<int> _angkatanOptions = angkatanChoices(count: 4);
 
 /// Label tombol mengikuti desain ("Verifikasi"). Ganti ke 'Selesai' bila
 /// tombol ini seharusnya berbunyi lain.
@@ -270,17 +273,32 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
 
   Future<void> _pickProdi() async {
     FocusScope.of(context).unfocus();
+    List<Prodi> list;
+    try {
+      list = await ref.read(prodiListProvider.future);
+    } catch (_) {
+      ref.invalidate(prodiListProvider);
+      if (mounted) {
+        setState(
+          () => _formError = 'Daftar jurusan gagal dimuat. Periksa koneksimu.',
+        );
+      }
+      return;
+    }
+    if (list.isEmpty || !mounted) {
+      return;
+    }
     final result = await showOptionPicker(
       context,
       title: 'Pilih jurusan',
-      options: [for (final p in kFakeProdi) p.name],
+      options: [for (final p in list) p.name],
       selected: _prodi?.name,
     );
     if (result == null || !mounted) {
       return;
     }
     setState(() {
-      _prodi = kFakeProdi.firstWhere((p) => p.name == result);
+      _prodi = list.firstWhere((p) => p.name == result);
       _formError = null;
     });
   }

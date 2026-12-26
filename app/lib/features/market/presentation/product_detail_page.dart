@@ -36,14 +36,13 @@ WtsIcon _categoryIcon(String category) {
       return FeatureIcons.fileText;
     case 'Alat Praktikum':
       return FeatureIcons.science;
-    case 'Jas Lab':
     case 'Pakaian/Almamater':
       return FeatureIcons.clothes;
     case 'Laptop & Aksesoris':
       return FeatureIcons.laptop;
     case 'Elektronik':
       return FeatureIcons.plug;
-    case 'Alat Tulis/Gambar':
+    case 'ATK':
       return FeatureIcons.draw;
     case 'Perlengkapan Kos':
       return FeatureIcons.chair;
@@ -129,7 +128,7 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
       context,
       () => ref
           .read(marketRepositoryProvider)
-          .setStatus(p.id, ProductStatus.sold),
+          .markSold(p.id),
     );
   }
 
@@ -236,9 +235,8 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
   Widget _content(Product p, AppUser me) {
     final seller = userById(p.sellerId);
     final isMine = p.sellerId == me.id;
-    final saved = ref.watch(
-      savedProductIdsProvider.select((s) => s.contains(p.id)),
-    );
+    // Berlangganan supaya halaman ikut diperbarui saat status simpan berubah.
+    ref.watch(savedProductIdsProvider.select((s) => s.contains(p.id)));
     final top = MediaQuery.paddingOf(context).top;
     final heroHeight = MediaQuery.sizeOf(context).height * _kHeroFraction;
     final total = p.photoBytesList.isNotEmpty
@@ -500,6 +498,11 @@ class _ProductDetailPageState extends ConsumerState<ProductDetailPage> {
                           ),
                           child: Text(p.defectNote!),
                         ),
+                      ],
+                      if (p.usageNote != null && p.usageNote!.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        const _SectionTitle('Catatan pemakaian'),
+                        Text(p.usageNote!),
                       ],
                       const SizedBox(height: 16),
                       const _SectionTitle('Penjual'),

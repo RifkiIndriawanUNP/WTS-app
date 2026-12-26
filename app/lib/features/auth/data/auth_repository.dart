@@ -42,16 +42,13 @@ class VerifyResult {
 /// FakeAuthRepository; implementasi Supabase (auth.signInWithOtp, tabel
 /// profiles, RPC delete_my_account, touch_last_login) dibuat kemudian.
 ///
-/// Untuk Supabase: login Google TIDAK dipakai (kontrak hanya email OTP).
-/// Tombol Google di UI hanyalah simulasi lokal dan dihapus saat integrasi.
+/// Masuk hanya lewat email kampus + kode OTP (tidak ada login Google).
 abstract class AuthRepository {
   Future<UserProfile?> restoreSession();
 
   Future<void> sendOtp(String email);
 
   Future<VerifyResult> verifyOtp({required String email, required String code});
-
-  Future<VerifyResult> signInWithGoogle({required String email});
 
   Future<bool> isUsernameAvailable(String username);
 
@@ -68,16 +65,22 @@ abstract class AuthRepository {
     int? angkatan,
   });
 
-  /// Mengganti isi profil (null = dikosongkan untuk kolom opsional).
+  /// Mengganti isi profil (null = dikosongkan untuk kolom opsional, KECUALI
+  /// [angkatan]: null = tidak diubah).
   /// Kode error: `username_invalid`, `username_taken`, `username_cooldown`,
-  /// `bio_invalid`, `not_found`.
+  /// `bio_invalid`, `angkatan_invalid`, `not_found`.
   Future<UserProfile> updateProfile({
     required String email,
     required String username,
     int? prodiId,
     String? bio,
     String? avatarPath,
+    int? angkatan,
   });
+
+  /// Atur sampul profil. [bannerPath] null = hapus; path lokal = unggah;
+  /// URL (sudah tersimpan) = tidak berubah.
+  Future<UserProfile> setBanner({required String email, String? bannerPath});
 
   /// Menghapus akun (RPC delete_my_account). Mendaftar ulang dengan email
   /// yang sama menghasilkan akun baru.

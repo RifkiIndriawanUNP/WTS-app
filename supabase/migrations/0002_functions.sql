@@ -26,6 +26,33 @@ language sql stable security definer set search_path = public as $$
                  where id = auth.uid() and role = 'admin' and status = 'active')
 $$;
 
+-- True bila komentar ini ditulis OP anonim (penulis postingan anonim). Security definer agar tetap
+-- benar saat dipanggil dari policy RLS oleh staf yang tidak boleh membaca postingan anonim.
+create or replace function public.is_anon_author(p_post uuid, p_author uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from posts p where p.id = p_post and p.is_anonymous and p.author_id = p_author)
+$$;
+
+create or replace function public.is_super_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles
+                 where id = auth.uid() and role = 'admin' and status = 'active' and is_super_admin)
+$$;
+
+create or replace function public.is_muted() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles
+                 where id = auth.uid() and muted_until is not null and muted_until > now())
+$$;
+
+create or replace function public.require_can_post() returns void
+language plpgsql stable as $$
+begin
+  if public.is_muted() then
+    raise exception 'account_muted' using errcode = '42501';
+  end if;
+end $$;
+
 create or replace function public.is_active_user() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from profiles
@@ -87,7 +114,7 @@ $$;
 
 create or replace function public.can_comment(pid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.is_active_user() and exists (
+  select public.is_active_user() and not public.is_muted() and exists (
     select 1 from posts p
     where p.id = pid and p.status = 'active' and p.expires_at > now()
       and not public.is_blocked_between(auth.uid(), p.author_id))
@@ -184,7 +211,7 @@ create trigger trg_auth_email_guard
 -- ---------- GUARD KOLOM (lapis kedua setelah GRANT kolom) ----------
 create or replace function public.trg_a_profiles_guard() returns trigger
 language plpgsql as $$
-declare allowed text[] := array['username','prodi_id','bio','avatar_path','dm_privacy','notif_prefs'];   -- H3: username_changed_at diisi trigger, bukan klien
+declare allowed text[] := array['username','prodi_id','bio','avatar_path','banner_path','dm_privacy','notif_prefs'];   -- H3: username_changed_at diisi trigger, bukan klien
 begin
   if public.is_internal() then return new; end if;
   if (to_jsonb(new) - allowed) is distinct from (to_jsonb(old) - allowed) then
@@ -354,6 +381,9 @@ begin
       values (tg_argv[0], regexp_replace(p, '\.(webp|jpg|png)$', '_t.\1'));
     end if;
   end if;
+  if tg_table_name = 'profiles' and j ->> 'banner_path' is not null then   -- sampul profil ikut dihapus
+    insert into file_delete_queue (bucket, path) values (tg_argv[0], j ->> 'banner_path');
+  end if;
   return old;
 end $$;
 create trigger trg_q_post_images    after delete on public.post_images
@@ -371,9 +401,12 @@ begin
   if old.avatar_path is not null and new.avatar_path is distinct from old.avatar_path then
     insert into file_delete_queue (bucket, path) values ('avatars', old.avatar_path);
   end if;
+  if old.banner_path is not null and new.banner_path is distinct from old.banner_path then
+    insert into file_delete_queue (bucket, path) values ('avatars', old.banner_path);
+  end if;
   return new;
 end $$;
-create trigger trg_q_avatar_change after update of avatar_path on public.profiles
+create trigger trg_q_avatar_change after update of avatar_path, banner_path on public.profiles
   for each row execute function public.trg_q_avatar_change();
 
 -- ---------- VOTE & KOMENTAR ----------
@@ -426,13 +459,19 @@ language plpgsql security definer set search_path = public as $$
 declare par comments%rowtype;
 begin
   perform public.rate_limit('comment');
+  new.reply_to_id := null;                 -- hanya trigger yang boleh mengisi
   if new.parent_id is not null then
     select * into par from comments where id = new.parent_id;
     if not found or par.post_id <> new.post_id or par.status <> 'active' then
       raise exception 'invalid_parent';
     end if;
-    if par.depth >= 2 then raise exception 'max_depth'; end if;
-    new.depth := par.depth + 1;
+    new.reply_to_id := par.id;             -- orang yang dibalas (untuk tag @ & notifikasi)
+    if par.depth >= 2 then
+      new.parent_id := par.parent_id;      -- thread maksimal 3 tingkat: sejajar dengan yang dibalas
+      new.depth := 2;
+    else
+      new.depth := par.depth + 1;
+    end if;
   else
     new.depth := 0;
   end if;
@@ -452,8 +491,8 @@ begin
     if post_owner <> new.author_id then
       perform public.notify(post_owner, 'comment', jsonb_build_object('post_id', new.post_id, 'comment_id', new.id));
     end if;
-    if new.parent_id is not null then
-      select author_id into par_owner from comments where id = new.parent_id;
+    if new.reply_to_id is not null then
+      select author_id into par_owner from comments where id = new.reply_to_id;
       if par_owner <> new.author_id and par_owner is distinct from post_owner then
         perform public.notify(par_owner, 'reply', jsonb_build_object('post_id', new.post_id, 'comment_id', new.id));
       end if;
@@ -601,6 +640,14 @@ begin
       update products set status = 'hidden' where id = new.target_id and status in ('available','booked');
     end if;
   end if;
+  -- Beri tahu staf saat laporan WARGA pertama masuk untuk suatu target (tidak spam per laporan)
+  if new.reporter_id is not null and
+     (select count(*) from reports where target_type = new.target_type and target_id = new.target_id
+         and status = 'pending') = 1 then
+    insert into notifications (user_id, type, payload)
+    select p.id, 'report_new', jsonb_build_object('report_id', new.id, 'target_type', new.target_type::text)
+      from profiles p where p.role in ('admin','moderator') and p.status = 'active';
+  end if;
   return null;
 end $$;
 create trigger trg_report_after_insert after insert on public.reports
@@ -635,6 +682,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare pid uuid;
 begin
   perform public.require_active_user();
+  perform public.require_can_post();
   perform public.rate_limit('post');
   if p_days not in (1,3,7,14,30) then raise exception 'invalid_duration'; end if;
   if coalesce(array_length(p_tag_ids, 1), 0) not between 1 and 2 then raise exception 'tags_required'; end if;
@@ -951,7 +999,7 @@ returns void language plpgsql security definer set search_path = public as $$
 declare r reports%rowtype; v_email text; v_until timestamptz; v_n int;
 begin
   if not public.is_staff() then raise exception 'forbidden' using errcode = '42501'; end if;
-  if p_action not in ('dismiss','hide','delete','warn','suspend_3','suspend_7','suspend_30','ban') then
+  if p_action not in ('dismiss','hide','delete','warn','suspend_3','suspend_7','suspend_30','ban','mute_1','mute_3','mute_7') then
     raise exception 'invalid_action';
   end if;
   if p_action in ('suspend_7','suspend_30','ban') and not public.is_admin() then
@@ -968,6 +1016,17 @@ begin
    order by id for update;
   select * into r from reports where id = p_report;      -- baca ulang setelah kunci didapat
   if r.status <> 'pending' then raise exception 'report_not_pending'; end if;
+  -- Staf tidak boleh menindak dirinya sendiri; moderator tidak boleh menindak staf lain;
+  -- admin biasa tidak boleh menindak admin lain; hanya super admin yang boleh menindak admin/moderator mana pun (selain dirinya).
+  -- (Mengabaikan laporan tetap boleh.)
+  if p_action <> 'dismiss' and r.target_user_id is not null then
+    if r.target_user_id = auth.uid() then raise exception 'own_content' using errcode = '42501'; end if;
+    if exists (select 1 from profiles t where t.id = r.target_user_id
+                and ((t.role = 'admin' and not public.is_super_admin())
+                     or (t.role = 'moderator' and not public.is_admin()))) then
+      raise exception 'forbidden' using errcode = '42501';
+    end if;
+  end if;
 
   if p_action = 'dismiss' then
     if r.target_type = 'post' then
@@ -992,11 +1051,14 @@ begin
     end if;
   end if;
 
-  if p_action in ('warn','suspend_3','suspend_7','suspend_30','ban') and r.target_user_id is not null then
+  if p_action in ('warn','suspend_3','suspend_7','suspend_30','ban','mute_1','mute_3','mute_7') and r.target_user_id is not null then
     insert into user_strikes (user_id, report_id, action, note, created_by, expires_at)
     values (r.target_user_id, r.id, p_action, p_note, auth.uid(), now() + interval '180 days');
     update profiles set strike_count = strike_count + 1 where id = r.target_user_id;
-    if p_action like 'suspend_%' then
+    if p_action like 'mute_%' then
+      update profiles set muted_until = now() + make_interval(days => split_part(p_action, '_', 2)::int)
+       where id = r.target_user_id;
+    elsif p_action like 'suspend_%' then
       v_until := now() + make_interval(days => split_part(p_action, '_', 2)::int);
       update profiles set status = 'suspended', suspended_until = v_until where id = r.target_user_id;
     elsif p_action = 'ban' then
@@ -1070,10 +1132,15 @@ select c.id, c.post_id, c.parent_id, c.depth,
        case when c.status = 'deleted' then null else c.body end      as body,
        c.status, c.upvotes, c.downvotes, c.score, c.edited_at, c.created_at,
        (c.author_id = auth.uid())                                    as is_mine,
-       (select v.value from comment_votes v where v.comment_id = c.id and v.user_id = auth.uid()) as my_vote
+       (select v.value from comment_votes v where v.comment_id = c.id and v.user_id = auth.uid()) as my_vote,
+       c.reply_to_id,
+       case when rc.id is null or (po.is_anonymous and rc.author_id = po.author_id) then null else rpr.username end as reply_to_username,
+       coalesce(po.is_anonymous and rc.author_id = po.author_id, false) as reply_to_is_anonymous
   from comments c
   join posts po on po.id = c.post_id
   join profiles pr on pr.id = c.author_id
+  left join comments rc on rc.id = c.reply_to_id
+  left join profiles rpr on rpr.id = rc.author_id
  where c.status in ('active','deleted')
    and po.status in ('active','closed') and po.expires_at > now()
    and (select public.is_active_user())
@@ -1084,15 +1151,27 @@ select c.id, c.post_id, c.parent_id, c.depth,
 create or replace view public.profiles_public with (security_invoker = false) as
 select p.id, p.username, p.avatar_path, p.prodi_id, pd.name as prodi_name, p.bio, p.created_at, p.sold_total,
        (select round(avg(stars)::numeric, 1) from ratings where ratee_id = p.id) as rating_avg,
-       (select count(*) from ratings where ratee_id = p.id)                      as rating_count
+       (select count(*) from ratings where ratee_id = p.id)                      as rating_count,
+       p.banner_path
   from profiles p
   left join prodi pd on pd.id = p.prodi_id
  where p.status <> 'banned' and (select public.is_active_user());
 
 -- H2: staf membaca laporan lewat view ini (kolom lengkap + jumlah laporan per target).
 -- Pelapor biasa HANYA punya GRANT kolom aman pada tabel reports (lihat 0003).
+-- Identitas penulis ANONIM disamarkan dari semua staf (moderator maupun admin): target_user_id
+-- dikosongkan dan author_id dibuang dari snapshot. Admin membukanya lewat admin_reveal_author (diaudit).
 create or replace view public.reports_staff with (security_invoker = false) as
-select r.*,
+select r.id, r.reporter_id, r.target_type, r.target_id,
+       case when a.anon then null else r.target_user_id end as target_user_id,
+       r.reason, r.note,
+       case when a.anon then r.snapshot - 'author_id' else r.snapshot end as snapshot,
+       r.status, r.action, r.handled_by, r.handled_at, r.created_at,
        count(*) over (partition by r.target_type, r.target_id) as report_count
   from public.reports r
+ cross join lateral (
+   select (r.target_type = 'post' and exists (select 1 from public.posts p where p.id = r.target_id and p.is_anonymous))
+       or (r.target_type = 'comment' and exists (select 1 from public.comments c join public.posts p on p.id = c.post_id
+                                                  where c.id = r.target_id and p.is_anonymous and c.author_id = p.author_id)) as anon
+ ) a
  where (select public.is_staff());

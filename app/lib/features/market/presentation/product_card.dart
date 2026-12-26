@@ -112,7 +112,12 @@ class ProductCard extends ConsumerWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      ProductMedia(product: product, circle: 64, iconSize: 28),
+                      ProductMedia(
+                        product: product,
+                        circle: 64,
+                        iconSize: 28,
+                        thumb: true,
+                      ),
                       if (product.status != ProductStatus.available)
                         Container(
                           color: Colors.black.withValues(alpha: .35),

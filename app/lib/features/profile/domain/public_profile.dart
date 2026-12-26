@@ -11,6 +11,7 @@ class PublicProfile {
     this.prodiName,
     this.bio,
     this.avatarPath,
+    this.bannerPath,
     this.isOfficial = false,
     this.role = UserRole.user,
   });
@@ -29,6 +30,7 @@ class PublicProfile {
   final String? prodiName;
   final String? bio;
   final String? avatarPath;
+  final String? bannerPath;
   final bool isOfficial;
 
   String get initials {

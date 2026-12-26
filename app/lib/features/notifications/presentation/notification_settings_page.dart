@@ -26,7 +26,18 @@ class NotificationSettingsPage extends ConsumerWidget {
         title: title,
         subtitle: subtitle,
         value: s[key] ?? false,
-        onChanged: (v) => notifier.set(key, v),
+        onChanged: (v) async {
+          final messenger = ScaffoldMessenger.of(context);
+          try {
+            await notifier.set(key, v);
+          } catch (_) {
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text('Gagal menyimpan. Periksa koneksi internet.'),
+              ),
+            );
+          }
+        },
       );
     }
 

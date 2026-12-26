@@ -4,6 +4,7 @@ import '../../../auth/domain/user_profile.dart';
 import '../../domain/public_profile.dart';
 import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/simple_image_viewer.dart';
 
 /// Kepala profil: sampul gradien, avatar bercincin, tombol aksi, nama,
 /// lencana terverifikasi, kartu statistik, dan tiga kartu pintas.
@@ -17,10 +18,13 @@ class ProfileHeader extends StatelessWidget {
     this.showBack = false,
     this.onBack,
     this.onSetPhoto,
+    this.onSetBanner,
     this.onEditInfo,
     this.onSettings,
     this.onShare,
     this.onReport,
+    this.onBlock,
+    this.isBlocked = false,
     this.onModerate,
     this.onChat,
     this.onSaved,
@@ -36,10 +40,15 @@ class ProfileHeader extends StatelessWidget {
   final bool showBack;
   final VoidCallback? onBack;
   final VoidCallback? onSetPhoto;
+  final VoidCallback? onSetBanner;
   final VoidCallback? onEditInfo;
   final VoidCallback? onSettings;
   final VoidCallback? onShare;
   final VoidCallback? onReport;
+
+  /// Blokir / buka blokir akun ini (profil orang lain).
+  final VoidCallback? onBlock;
+  final bool isBlocked;
 
   /// Alat moderasi (hanya untuk moderator/admin di profil orang lain).
   final VoidCallback? onModerate;
@@ -49,6 +58,34 @@ class ProfileHeader extends StatelessWidget {
   final VoidCallback? onFavorites;
 
   static const double _coverBody = 200;
+
+  /// Ketuk sampul: lihat layar penuh; bila belum ada, pemilik membuka pemilih.
+  VoidCallback? _bannerTap(BuildContext context) {
+    final banner = profile.bannerPath;
+    if (banner != null) {
+      return () => showSimpleImageViewer(
+        context,
+        source: banner,
+        title: '@${profile.username}',
+        fileName: 'wts_${profile.username}_sampul',
+      );
+    }
+    return isOwn ? onSetBanner : null;
+  }
+
+  /// Ketuk avatar: lihat layar penuh; bila belum ada foto, pemilik membuka pemilih.
+  VoidCallback? _avatarTap(BuildContext context) {
+    final avatar = profile.avatarPath;
+    if (avatar != null) {
+      return () => showSimpleImageViewer(
+        context,
+        source: avatar,
+        title: '@${profile.username}',
+        fileName: 'wts_${profile.username}_foto',
+      );
+    }
+    return isOwn ? onSetPhoto : null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,13 +111,28 @@ class ProfileHeader extends StatelessWidget {
                 right: 0,
                 top: 0,
                 height: coverH,
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [Color(0xFF5A8CFC), Color(0xFFC4B5FE)],
-                    ),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _bannerTap(context),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [Color(0xFF5A8CFC), Color(0xFFC4B5FE)],
+                          ),
+                        ),
+                      ),
+                      if (profile.bannerPath != null)
+                        Image(
+                          image: imageProviderFor(profile.bannerPath!),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -132,6 +184,19 @@ class ProfileHeader extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                       ],
+                      if (onBlock != null) ...[
+                        CircleIconButton(
+                          icon: isBlocked
+                              ? Icons.lock_open_rounded
+                              : Icons.block_rounded,
+                          size: 40,
+                          iconSize: 20,
+                          tooltip: isBlocked ? 'Buka blokir' : 'Blokir pengguna',
+                          fill: Colors.white.withValues(alpha: 0.9),
+                          onTap: onBlock,
+                        ),
+                        const SizedBox(width: 12),
+                      ],
                       CircleIconButton(
                         icon: Icons.flag_outlined,
                         size: 40,
@@ -152,9 +217,35 @@ class ProfileHeader extends StatelessWidget {
                   imagePath: profile.avatarPath,
                   color: ProfileAvatar.colorFor(profile.username, own: isOwn),
                   size: 84,
-                  onTap: isOwn ? onSetPhoto : null,
+                  onTap: _avatarTap(context),
                 ),
               ),
+              if (isOwn)
+                Positioned(
+                  right: 16,
+                  top: coverH - 60,
+                  child: CircleIconButton(
+                    icon: Icons.photo_camera_outlined,
+                    size: 36,
+                    iconSize: 18,
+                    tooltip: 'Ubah sampul',
+                    fill: Colors.white.withValues(alpha: 0.9),
+                    onTap: onSetBanner,
+                  ),
+                ),
+              if (isOwn)
+                Positioned(
+                  left: 20 + 84 - 30,
+                  top: coverH - 38 + 84 - 30,
+                  child: CircleIconButton(
+                    icon: Icons.photo_camera_outlined,
+                    size: 30,
+                    iconSize: 15,
+                    tooltip: 'Ubah foto profil',
+                    fill: Colors.white,
+                    onTap: onSetPhoto,
+                  ),
+                ),
               Positioned(
                 right: 20,
                 top: coverH - 18,

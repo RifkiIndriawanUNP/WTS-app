@@ -41,17 +41,15 @@ insert into public.prodi (name) values
 on conflict (name) do nothing;
 
 -- ---------- Titik temu COD (5) ----------
--- meeting_points belum punya UNIQUE(name) (baru di 0006) -> idempoten lewat NOT EXISTS.
-insert into public.meeting_points (name, description)
-select v.name, v.description
-  from (values
-    ('Lobby Gedung Utama', 'Area ramai dekat resepsionis'),
-    ('Perpustakaan',       'Area depan perpustakaan'),
-    ('Kantin',             'Area kantin kampus, siang hari'),
-    ('Dekat Pos Satpam',   'Area gerbang/parkir yang diawasi satpam'),
-    ('Luar Kampus',        'Area ramai di luar kampus, siang hari; saling kirim lokasi di chat')
-  ) as v(name, description)
- where not exists (select 1 from public.meeting_points m where m.name = v.name);
+-- ---------- Titik temu COD (final; butuh 0006: share_location, sort_order, UNIQUE(name)) ----------
+insert into public.meeting_points (name, description, share_location, sort_order) values
+  ('Lobby Gedung Utama', 'Area ramai dekat resepsionis',                         false, 1),
+  ('Perpustakaan',       'Area depan perpustakaan',                              false, 2),
+  ('Kantin',             'Area kantin kampus, siang hari',                       false, 3),
+  ('Dekat Pos Satpam',   'Area gerbang/parkir yang diawasi satpam',              false, 4),
+  ('Luar Kampus',        'Area ramai di luar kampus, siang hari; saling kirim lokasi di chat', true, 5)
+on conflict (name) do update
+  set description = excluded.description, share_location = excluded.share_location, sort_order = excluded.sort_order;
 
 -- ---------- Konfigurasi ----------
 -- DO NOTHING: nilai yang sudah disetel admin di staging/produksi tidak ditimpa ulang.

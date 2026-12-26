@@ -18,6 +18,7 @@ import '../../../timeline/data/fake_post_repository.dart';
 import '../../../timeline/presentation/providers/feed_providers.dart';
 import '../providers/profile_settings_providers.dart';
 import '../../../../shared/widgets/app_ui.dart';
+import 'blocked_users_screen.dart';
 import 'chat_privacy_screen.dart';
 import 'edit_profile_screen.dart';
 import 'help_center_screen.dart';
@@ -265,6 +266,15 @@ class SettingsScreen extends ConsumerWidget {
                         ],
                       ),
                       onTap: () => _push(context, const ChatPrivacyScreen()),
+                    ),
+                    PTile(
+                      icon: Icons.block_rounded,
+                      iconColor: const Color(0xFFE11D48),
+                      iconBg: const Color(0xFFFFECED),
+                      title: 'Akun yang diblokir',
+                      subtitle: 'Lihat dan buka blokir akun',
+                      trailing: PTile.chevron,
+                      onTap: () => _push(context, const BlockedUsersScreen()),
                     ),
                   ],
                 ),

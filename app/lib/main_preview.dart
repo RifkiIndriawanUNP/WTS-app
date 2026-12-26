@@ -18,6 +18,23 @@ import 'core/router/auth_guard.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/data/fake_auth_repository.dart';
 import 'features/auth/presentation/providers/auth_providers.dart';
+import 'core/session/session.dart';
+import 'features/chat/data/fake_dm_repository.dart';
+import 'features/chat/preview/fake_chat_wiring.dart';
+import 'features/chat/presentation/dm_providers.dart';
+import 'features/chat/presentation/market_chat_providers.dart';
+import 'features/comments/data/fake_comment_repository.dart';
+import 'features/comments/presentation/providers/comment_providers.dart';
+import 'features/market/data/fake_market_repository.dart';
+import 'features/market/presentation/market_providers.dart';
+import 'features/moderation/presentation/providers/report_providers.dart';
+import 'features/notifications/preview/fake_notification_wiring.dart';
+import 'features/notifications/presentation/notification_providers.dart';
+import 'features/profile/data/fake_profile_repository.dart';
+import 'features/profile/domain/prodi.dart';
+import 'features/profile/presentation/providers/profile_providers.dart';
+import 'features/timeline/data/fake_post_repository.dart';
+import 'features/timeline/presentation/providers/feed_providers.dart';
 import 'shared/widgets/widgets.dart';
 
 void main() {
@@ -25,6 +42,38 @@ void main() {
     ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(FakeAuthRepository()),
+        prodiListProvider.overrideWith((ref) async => kFakeProdi),
+      dmRepositoryProvider.overrideWith(
+        (ref) => FakeDmRepository(meId: ref.watch(currentUserIdProvider)),
+      ),
+        marketRepositoryProvider.overrideWith(
+          (ref) => FakeMarketRepository(
+            meId: () => ref.read(authControllerProvider).user?.id ?? '',
+          ),
+        ),
+        marketChatRepositoryProvider.overrideWith(buildFakeMarketChat),
+        notificationRepositoryProvider.overrideWith(buildFakeNotifications),
+        reportRepositoryProvider.overrideWith(buildFakeReportRepository),
+        adminToolsRepositoryProvider.overrideWith(buildFakeAdminTools),
+        blockRepositoryProvider.overrideWith(buildFakeBlocks),
+        commentRepositoryProvider.overrideWith((ref) {
+          final posts = ref.read(postRepositoryProvider);
+          return FakeCommentRepository(
+            postLookup: (id) => posts.getPost(id),
+            currentUser: () => ref.read(authControllerProvider).user,
+            onCountChanged: posts.applyCommentDelta,
+          );
+        }),
+        profileRepositoryProvider.overrideWith(
+          (ref) => FakeProfileRepository(
+            currentUser: () => ref.read(authControllerProvider).user,
+          ),
+        ),
+        postRepositoryProvider.overrideWith(
+          (ref) => FakePostRepository(
+            currentUser: () => ref.read(authControllerProvider).user,
+          ),
+        ),
       ],
       child: const _PreviewApp(),
     ),

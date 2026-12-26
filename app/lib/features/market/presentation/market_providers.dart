@@ -1,139 +1,56 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wts/core/session/session.dart';
+import 'package:wts/core/supabase/supabase_providers.dart';
 import 'package:wts/dummy/dummy.dart';
 import 'package:wts/features/auth/presentation/providers/auth_providers.dart';
-import 'package:wts/features/market/data/fake_market_repository.dart';
+import 'package:wts/features/market/data/supabase_market_repository.dart';
 import 'package:wts/features/market/domain/market_repository.dart';
 import 'package:wts/features/market/domain/product.dart';
+import 'package:wts/features/market/domain/product_query.dart';
+import 'package:wts/shared/models/app_user.dart';
 
-/// Sementara memakai repository palsu. Nanti diganti implementasi Supabase.
-///
-/// Repo dibuat sekali (tidak bergantung akun) supaya barang, status terjual,
-/// dan takedown moderator tetap ada saat berganti akun; akun yang aktif dibaca
-/// lewat closure.
-final marketRepositoryProvider = Provider<MarketRepository>(
-  (ref) => FakeMarketRepository(
-    meId: () => ref.read(authControllerProvider).user?.id ?? '',
-  ),
-);
+// Filter, urutan, dan ProductQuery ada di domain; diekspor agar layar tetap
+// cukup mengimpor file ini.
+export 'package:wts/features/market/domain/product_query.dart';
 
+/// Market online (Supabase). Pratinjau (main_preview.dart) menimpanya dengan
+/// FakeMarketRepository. Repo dibuat ulang saat akun berganti supaya cache
+/// produk tidak terbawa ke akun lain.
+final marketRepositoryProvider = Provider<MarketRepository>((ref) {
+  ref.watch(currentUserIdProvider);
+  return SupabaseMarketRepository(
+    ref.watch(supabaseProvider),
+    me: () {
+      final p = ref.read(authControllerProvider).user;
+      return p == null ? null : AppUser.fromProfile(p);
+    },
+  );
+});
+
+/// Produk yang sudah dimuat repo (cache), BUKAN seluruh Market. Untuk daftar
+/// utama pakai [marketFeedProvider] / [searchFeedProvider].
 final productsProvider = StreamProvider<List<Product>>((ref) {
-  // Dibaca ulang saat akun berganti (mis. daftar "milikku").
   ref.watch(currentUserIdProvider);
   return ref.watch(marketRepositoryProvider).watchProducts();
 });
 
-final productByIdProvider =
-    Provider.family<AsyncValue<Product?>, String>((ref, id) {
-  return ref.watch(productsProvider).whenData(
-        (list) => list.where((p) => p.id == id).firstOrNull,
-      );
+final _productFetchProvider = FutureProvider.family<Product?, String>((ref, id) {
+  return ref.watch(marketRepositoryProvider).fetchProduct(id);
 });
 
-enum MarketSort { newest, priceAsc, priceDesc, endingSoon }
-
-extension MarketSortLabel on MarketSort {
-  String get label {
-    switch (this) {
-      case MarketSort.newest:
-        return 'Terbaru';
-      case MarketSort.priceAsc:
-        return 'Harga terendah';
-      case MarketSort.priceDesc:
-        return 'Harga tertinggi';
-      case MarketSort.endingSoon:
-        return 'Segera berakhir';
-    }
-  }
-}
-
-const _unset = Object();
-
-class MarketFilter {
-  const MarketFilter({
-    this.query = '',
-    this.category,
-    this.type,
-    this.condition,
-    this.meetingPoint,
-    this.minPrice,
-    this.maxPrice,
-    this.onlyAvailable = false,
-    this.onlyNegotiable = false,
-    this.onlySaved = false,
-    this.onlyMine = false,
-    this.sort = MarketSort.newest,
-  });
-
-  final String query;
-  final String? category;
-  final ListingType? type;
-  final ItemCondition? condition;
-  final String? meetingPoint;
-  final int? minPrice;
-  final int? maxPrice;
-  final bool onlyAvailable;
-  final bool onlyNegotiable;
-  final bool onlySaved;
-  final bool onlyMine;
-  final MarketSort sort;
-
-  /// Jumlah filter lanjutan yang aktif (untuk badge tombol filter).
-  int get advancedCount =>
-      (type != null ? 1 : 0) +
-      (condition != null ? 1 : 0) +
-      (meetingPoint != null ? 1 : 0) +
-      (minPrice != null ? 1 : 0) +
-      (maxPrice != null ? 1 : 0) +
-      (onlyAvailable ? 1 : 0) +
-      (onlyNegotiable ? 1 : 0) +
-      (sort != MarketSort.newest ? 1 : 0);
-
-  /// Jumlah semua filter aktif (untuk badge tombol filter).
-  int get activeCount =>
-      advancedCount +
-      (category != null ? 1 : 0) +
-      (onlySaved ? 1 : 0) +
-      (onlyMine ? 1 : 0);
-
-  MarketFilter copyWith({
-    String? query,
-    Object? category = _unset,
-    Object? type = _unset,
-    Object? condition = _unset,
-    Object? meetingPoint = _unset,
-    Object? minPrice = _unset,
-    Object? maxPrice = _unset,
-    bool? onlyAvailable,
-    bool? onlyNegotiable,
-    bool? onlySaved,
-    bool? onlyMine,
-    MarketSort? sort,
-  }) {
-    return MarketFilter(
-      query: query ?? this.query,
-      category: identical(category, _unset)
-          ? this.category
-          : category as String?,
-      type: identical(type, _unset) ? this.type : type as ListingType?,
-      condition: identical(condition, _unset)
-          ? this.condition
-          : condition as ItemCondition?,
-      meetingPoint: identical(meetingPoint, _unset)
-          ? this.meetingPoint
-          : meetingPoint as String?,
-      minPrice:
-          identical(minPrice, _unset) ? this.minPrice : minPrice as int?,
-      maxPrice:
-          identical(maxPrice, _unset) ? this.maxPrice : maxPrice as int?,
-      onlyAvailable: onlyAvailable ?? this.onlyAvailable,
-      onlyNegotiable: onlyNegotiable ?? this.onlyNegotiable,
-      onlySaved: onlySaved ?? this.onlySaved,
-      onlyMine: onlyMine ?? this.onlyMine,
-      sort: sort ?? this.sort,
-    );
-  }
-}
+/// Satu produk: dari cache bila sudah dimuat, kalau belum diambil dari server.
+final productByIdProvider =
+    Provider.family<AsyncValue<Product?>, String>((ref, id) {
+  final cached = ref
+      .watch(productsProvider)
+      .value
+      ?.where((p) => p.id == id)
+      .firstOrNull;
+  if (cached != null) return AsyncData(cached);
+  return ref.watch(_productFetchProvider(id));
+});
 
 class MarketFilterNotifier extends Notifier<MarketFilter> {
   @override
@@ -160,81 +77,151 @@ final marketFilterProvider =
   MarketFilterNotifier.new,
 );
 
-/// Produk yang disimpan (lokal). Nanti terhubung ke tabel saved_products
-/// lewat fitur `saved` milik anggota tim lain.
+/// Produk yang disimpan. Online: dimuat dari tabel saved_products dan setiap
+/// perubahan ditulis ke sana (dibatalkan bila gagal). Repo palsu: hanya lokal,
+/// dengan favorit awal dari data contoh terpusat.
 class SavedProductIds extends Notifier<Set<String>> {
-  /// Favorit awal tiap akun diambil dari data contoh terpusat.
   @override
   Set<String> build() {
     final profile = ref.watch(currentProfileProvider);
+    unawaited(_load());
     final ids = kDummyFavorites[profile?.username] ?? const <String>[];
     return {...ids};
   }
 
+  Future<void> _load() async {
+    try {
+      final ids = await ref.read(marketRepositoryProvider).fetchSavedIds();
+      if (ids != null && ref.mounted) state = ids;
+    } catch (_) {} // tetap pakai isi sementara
+  }
+
   void toggle(String id) {
     final next = {...state};
-    if (!next.remove(id)) next.add(id);
+    final nowSaved = !next.remove(id);
+    if (nowSaved) next.add(id);
     state = next;
+    unawaited(_persist(id, nowSaved));
   }
 
   void remove(String id) {
     if (!state.contains(id)) return;
     state = {...state}..remove(id);
+    unawaited(_persist(id, false));
+  }
+
+  Future<void> _persist(String id, bool saved) async {
+    try {
+      await ref.read(marketRepositoryProvider).setSaved(id, saved);
+    } catch (_) {
+      if (!ref.mounted) return;
+      final back = {...state};
+      if (saved) {
+        back.remove(id);
+      } else {
+        back.add(id);
+      }
+      state = back; // gagal disimpan: kembalikan
+    }
   }
 }
 
 final savedProductIdsProvider =
     NotifierProvider<SavedProductIds, Set<String>>(SavedProductIds.new);
 
-List<Product> applyMarketFilter(
-  List<Product> input,
-  MarketFilter f, {
-  required Set<String> saved,
-  required String meId,
-}) {
-  final q = f.query.toLowerCase();
-  final out = input.where((p) {
-    if (f.onlyMine && p.sellerId != meId) return false;
-    if (f.onlySaved && !saved.contains(p.id)) return false;
-    if (q.isNotEmpty &&
-        !'${p.title} ${p.description} ${p.category}'
-            .toLowerCase()
-            .contains(q)) {
-      return false;
-    }
-    if (f.category != null && p.category != f.category) return false;
-    if (f.type != null && p.listingType != f.type) return false;
-    if (f.condition != null && p.condition != f.condition) return false;
-    if (f.meetingPoint != null && p.meetingPoint != f.meetingPoint) {
-      return false;
-    }
-    if (f.minPrice != null && p.price < f.minPrice!) return false;
-    if (f.maxPrice != null && p.price > f.maxPrice!) return false;
-    if (f.onlyAvailable && p.status != ProductStatus.available) return false;
-    if (f.onlyNegotiable && !p.negotiable) return false;
-    return true;
-  }).toList();
+// ------------------------------------------------------------ Daftar berhalaman
 
-  switch (f.sort) {
-    case MarketSort.newest:
-      out.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    case MarketSort.priceAsc:
-      out.sort((a, b) => a.price.compareTo(b.price));
-    case MarketSort.priceDesc:
-      out.sort((a, b) => b.price.compareTo(a.price));
-    case MarketSort.endingSoon:
-      out.sort((a, b) => a.expiresAt.compareTo(b.expiresAt));
-  }
-  return out;
+/// Isi satu daftar berhalaman (20 per halaman; filter & urutan di server).
+class MarketFeedState {
+  const MarketFeedState({
+    this.items = const [],
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.loadMoreFailed = false,
+  });
+
+  final List<Product> items;
+  final bool hasMore;
+  final bool loadingMore;
+  final bool loadMoreFailed;
+
+  MarketFeedState copyWith({
+    List<Product>? items,
+    bool? loadingMore,
+    bool? loadMoreFailed,
+  }) => MarketFeedState(
+    items: items ?? this.items,
+    hasMore: hasMore,
+    loadingMore: loadingMore ?? this.loadingMore,
+    loadMoreFailed: loadMoreFailed ?? this.loadMoreFailed,
+  );
 }
 
-final visibleProductsProvider = Provider<AsyncValue<List<Product>>>((ref) {
-  final filter = ref.watch(marketFilterProvider);
-  final saved = ref.watch(savedProductIdsProvider);
-  final meId = ref.watch(currentUserProvider).id;
-  return ref.watch(productsProvider).whenData(
-        (list) => applyMarketFilter(list, filter, saved: saved, meId: meId),
+/// Daftar produk menurut satu filter. Berubah filter / akun -> dimuat ulang dari
+/// halaman pertama. [loadMore] mengambil halaman berikutnya.
+class MarketFeedNotifier extends AsyncNotifier<MarketFeedState> {
+  MarketFeedNotifier(this._filter);
+
+  final NotifierProvider<MarketFilterNotifier, MarketFilter> _filter;
+
+  ProductQuery _query(int offset) => ProductQuery(
+    filter: ref.read(_filter),
+    offset: offset,
+    savedIds: ref.read(savedProductIdsProvider),
+    meId: ref.read(currentUserIdProvider),
+  );
+
+  @override
+  Future<MarketFeedState> build() async {
+    ref.watch(_filter);
+    ref.watch(currentUserIdProvider);
+    final repo = ref.watch(marketRepositoryProvider);
+    // Perubahan produk (diperpanjang, terjual, dihapus, takedown) -> sesuaikan
+    // baris yang sudah tampil tanpa memuat ulang.
+    ref.listen(productsProvider, (_, next) => _sync(next.value));
+    final page = await repo.fetchPage(_query(0));
+    return MarketFeedState(items: page.items, hasMore: page.hasMore);
+  }
+
+  void _sync(List<Product>? cache) {
+    final cur = state.value;
+    if (cache == null || cur == null || cur.loadingMore) return;
+    final byId = {for (final p in cache) p.id: p};
+    final next = [
+      for (final p in cur.items)
+        if (byId[p.id] != null) byId[p.id]!,
+    ];
+    state = AsyncData(cur.copyWith(items: next));
+  }
+
+  Future<void> loadMore() async {
+    final cur = state.value;
+    if (cur == null || !cur.hasMore || cur.loadingMore) return;
+    state = AsyncData(cur.copyWith(loadingMore: true, loadMoreFailed: false));
+    try {
+      final page = await ref
+          .read(marketRepositoryProvider)
+          .fetchPage(_query(cur.items.length));
+      state = AsyncData(
+        MarketFeedState(
+          items: [...cur.items, ...page.items],
+          hasMore: page.hasMore,
+        ),
       );
+    } catch (_) {
+      state = AsyncData(cur.copyWith(loadingMore: false, loadMoreFailed: true));
+    }
+  }
+}
+
+/// Daftar utama tab Market.
+final marketFeedProvider =
+    AsyncNotifierProvider<MarketFeedNotifier, MarketFeedState>(
+      () => MarketFeedNotifier(marketFilterProvider),
+    );
+
+final visibleProductsProvider = Provider<AsyncValue<List<Product>>>((ref) {
+  return ref.watch(marketFeedProvider).whenData((s) => s.items);
 });
 
 // ------------------------------------------------------------ Tambahan UI
@@ -246,22 +233,57 @@ final searchFilterProvider =
   MarketFilterNotifier.new,
 );
 
+/// Hasil pencarian berhalaman (filter = [searchFilterProvider]).
+final searchFeedProvider =
+    AsyncNotifierProvider<MarketFeedNotifier, MarketFeedState>(
+      () => MarketFeedNotifier(searchFilterProvider),
+    );
+
 final searchResultsProvider = Provider<AsyncValue<List<Product>>>((ref) {
-  final filter = ref.watch(searchFilterProvider);
-  final saved = ref.watch(savedProductIdsProvider);
-  final meId = ref.watch(currentUserProvider).id;
-  return ref.watch(productsProvider).whenData(
-        (list) => applyMarketFilter(list, filter, saved: saved, meId: meId),
-      );
+  return ref.watch(searchFeedProvider).whenData((s) => s.items);
+});
+
+/// Produk simpananku dari server (dimuat tiap halaman Favorit dibuka, maks. 100).
+final favoritesLoadProvider = FutureProvider.autoDispose<List<Product>>((
+  ref,
+) async {
+  final repo = ref.watch(marketRepositoryProvider);
+  final meId = ref.read(currentUserIdProvider);
+  final saved = ref.read(savedProductIdsProvider);
+  final out = <Product>[];
+  while (out.length < 100) {
+    final page = await repo.fetchPage(
+      ProductQuery(
+        filter: const MarketFilter(onlySaved: true),
+        offset: out.length,
+        limit: 50,
+        savedIds: saved,
+        meId: meId,
+      ),
+    );
+    out.addAll(page.items);
+    if (!page.hasMore) break;
+  }
+  return out;
 });
 
 /// Produk yang disimpan pengguna (halaman Favorit). Produk yang sudah
 /// terjual tetap tampil agar pengguna tahu barangnya tidak tersedia lagi.
+/// Membatalkan simpanan langsung menghilangkan barisnya.
 final favoriteProductsProvider = Provider<AsyncValue<List<Product>>>((ref) {
   final saved = ref.watch(savedProductIdsProvider);
-  return ref.watch(productsProvider).whenData(
-        (list) => list.where((p) => saved.contains(p.id)).toList(),
-      );
+  return ref
+      .watch(favoritesLoadProvider)
+      .whenData((list) => list.where((p) => saved.contains(p.id)).toList());
+});
+
+/// Barang milik satu penjual (tab Barang di profil).
+final sellerProductsProvider = FutureProvider.autoDispose
+    .family<List<Product>, String>((ref, username) async {
+  final page = await ref
+      .watch(marketRepositoryProvider)
+      .fetchPage(ProductQuery(sellerUsername: username, limit: 50));
+  return page.items;
 });
 
 /// Saran pencarian: judul produk & kategori yang cocok dengan [query].

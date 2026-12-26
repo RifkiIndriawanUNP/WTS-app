@@ -97,9 +97,18 @@ class PostTag {
 /// dipilih saat membuat postingan). Tanpa path = gambar contoh bergradien
 /// berdasarkan [seed], supaya tampilan bisa diuji tanpa foto.
 class PostImage {
-  const PostImage({this.path, this.width, this.height, this.seed = 0});
+  const PostImage({
+    this.path,
+    this.thumbPath,
+    this.width,
+    this.height,
+    this.seed = 0,
+  });
 
   final String? path;
+
+  /// Thumbnail 320 px untuk daftar/feed. Null (gambar lama) = pakai [path].
+  final String? thumbPath;
   final int? width;
   final int? height;
   final int seed;

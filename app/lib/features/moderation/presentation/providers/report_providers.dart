@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/session/session.dart';
+import '../../../../core/supabase/supabase_providers.dart';
 import '../../../../core/utils/format.dart';
 import '../../../../dummy/dummy.dart';
 import '../../../../shared/models/app_user.dart';
@@ -23,6 +25,8 @@ import '../../data/admin_tools_repository.dart';
 import '../../data/fake_admin_tools_repository.dart';
 import '../../data/fake_report_repository.dart';
 import '../../data/report_repository.dart';
+import '../../data/supabase_admin_tools_repository.dart';
+import '../../data/supabase_report_repository.dart';
 import '../../domain/moderation_action.dart';
 import '../../domain/report.dart';
 import '../../domain/report_case.dart';
@@ -192,8 +196,18 @@ ReportedContent? _snapshotOf(Ref ref, ReportTarget target, String id) {
   return null;
 }
 
-/// Ganti isi provider ini dengan implementasi Supabase saat backend siap.
+/// Online (Supabase). Preview/tes memakai
+/// `reportRepositoryProvider.overrideWith(buildFakeReportRepository)`.
 final reportRepositoryProvider = Provider<ReportRepository>((ref) {
+  return SupabaseReportRepository(
+    ref.watch(supabaseProvider),
+    meId: ref.watch(currentUserIdProvider),
+  );
+});
+
+/// Repo palsu untuk preview: tindakan moderasi menyembunyikan/memulihkan
+/// konten di repo palsu Home, Market, dan Chat.
+ReportRepository buildFakeReportRepository(Ref ref) {
   return FakeReportRepository(
     currentUser: () => ref.read(authControllerProvider).user,
     // Repo palsu: tindakan moderasi menyembunyikan/memulihkan konten di
@@ -208,12 +222,16 @@ final reportRepositoryProvider = Provider<ReportRepository>((ref) {
         _notifyOwner(ref, accountId, title, body, route: route),
     resolveSnapshot: (target, id) => _snapshotOf(ref, target, id),
   );
+}
+
+/// Alat moderator/admin dari menu titik tiga (takedown, peringatan, suspend,
+/// blokir, hapus komentar, buka identitas). Online (RPC `staff_act` dkk);
+/// preview memakai `adminToolsRepositoryProvider.overrideWith(buildFakeAdminTools)`.
+final adminToolsRepositoryProvider = Provider<AdminToolsRepository>((ref) {
+  return SupabaseAdminToolsRepository(ref.watch(supabaseProvider));
 });
 
-/// Alat moderator/admin dari menu titik tiga (takedown, bisukan, suspend,
-/// blokir, hapus komentar, buka identitas). Ganti dengan implementasi RPC
-/// saat backend siap.
-final adminToolsRepositoryProvider = Provider<AdminToolsRepository>((ref) {
+AdminToolsRepository buildFakeAdminTools(Ref ref) {
   return FakeAdminToolsRepository(
     currentUser: () => ref.read(authControllerProvider).user,
     resolveAuthorId: (target, id) => _authorOf(ref, target, id),
@@ -234,7 +252,7 @@ final adminToolsRepositoryProvider = Provider<AdminToolsRepository>((ref) {
       }
     },
   );
-});
+}
 
 /// Kunci antrean: tab (menunggu/selesai) + filter jenis konten.
 typedef QueueQuery = ({bool handled, ReportTarget? target});

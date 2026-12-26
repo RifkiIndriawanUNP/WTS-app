@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 
 import '../../dummy/dummy.dart';
 import '../../features/auth/data/fake_auth_repository.dart';
 import '../../features/auth/domain/user_profile.dart';
 import '../../features/auth/presentation/providers/auth_providers.dart';
+import '../../features/moderation/presentation/providers/report_providers.dart';
+import '../../features/notifications/preview/fake_notification_wiring.dart';
+import '../../features/notifications/presentation/notification_providers.dart';
+import '../../features/profile/presentation/providers/profile_providers.dart';
 import '../../shared/widgets/widgets.dart';
 import '../router/navigator_keys.dart';
 import '../theme/app_theme.dart';
@@ -27,10 +32,18 @@ class _SignedInAuth extends FakeAuthRepository {
 void runFeaturePreview({
   required String initialLocation,
   required List<RouteBase> routes,
+  List<Override> overrides = const [],
 }) {
   runApp(
     ProviderScope(
-      overrides: [authRepositoryProvider.overrideWithValue(_SignedInAuth())],
+      overrides: [
+        authRepositoryProvider.overrideWithValue(_SignedInAuth()),
+        notificationRepositoryProvider.overrideWith(buildFakeNotifications),
+        reportRepositoryProvider.overrideWith(buildFakeReportRepository),
+        adminToolsRepositoryProvider.overrideWith(buildFakeAdminTools),
+        blockRepositoryProvider.overrideWith(buildFakeBlocks),
+        ...overrides,
+      ],
       child: _PreviewHost(initialLocation: initialLocation, routes: routes),
     ),
   );

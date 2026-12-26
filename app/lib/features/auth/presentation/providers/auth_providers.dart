@@ -1,15 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/services/push_service.dart';
 import '../../../../core/utils/validators.dart';
 import '../../data/auth_repository.dart';
-import '../../data/fake_auth_repository.dart';
+import '../../../../core/supabase/supabase_providers.dart';
+import '../../data/supabase_auth_repository.dart';
 import '../../domain/account_restriction.dart';
 import '../../domain/user_profile.dart';
 
-/// Ganti isi provider ini dengan implementasi Supabase saat backend siap.
-/// Preview/tes memakai `authRepositoryProvider.overrideWithValue(...)`.
+/// Online (Supabase). Preview/tes memakai `authRepositoryProvider.overrideWithValue(FakeAuthRepository())`.
 final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => FakeAuthRepository(),
+  (ref) => SupabaseAuthRepository(ref.watch(supabaseProvider)),
 );
 
 enum AuthStatus { unknown, signedOut, signedIn }
@@ -70,13 +71,6 @@ class AuthController extends Notifier<AuthState> {
     return result;
   }
 
-  Future<VerifyResult> signInWithGoogle({required String email}) async {
-    final e = Validators.normalizeEmail(email);
-    final result = await _repo.signInWithGoogle(email: e);
-    _apply(result, e);
-    return result;
-  }
-
   void _apply(VerifyResult result, String email) {
     switch (result.outcome) {
       case VerifyOutcome.existingUser:
@@ -132,6 +126,7 @@ class AuthController extends Notifier<AuthState> {
     int? prodiId,
     String? bio,
     String? avatarPath,
+    int? angkatan,
   }) async {
     final current = state.user;
     if (current == null) {
@@ -143,6 +138,20 @@ class AuthController extends Notifier<AuthState> {
       prodiId: prodiId,
       bio: bio,
       avatarPath: avatarPath,
+      angkatan: angkatan,
+    );
+    state = AuthState(status: AuthStatus.signedIn, user: user);
+    return user;
+  }
+
+  Future<UserProfile> setBanner(String? bannerPath) async {
+    final current = state.user;
+    if (current == null) {
+      throw const AuthException('Silakan masuk dulu', code: 'not_found');
+    }
+    final user = await _repo.setBanner(
+      email: current.email,
+      bannerPath: bannerPath,
     );
     state = AuthState(status: AuthStatus.signedIn, user: user);
     return user;
@@ -161,6 +170,11 @@ class AuthController extends Notifier<AuthState> {
   void cancelPending() => state = const AuthState(status: AuthStatus.signedOut);
 
   Future<void> signOut() async {
+    // Hapus token push perangkat ini selagi masih login (RLS hanya mengizinkan
+    // pemilik menghapus). Tidak boleh menghalangi keluar kalau gagal.
+    try {
+      await ref.read(pushServiceProvider).onBeforeSignOut();
+    } catch (_) {}
     await _repo.signOut();
     state = const AuthState(status: AuthStatus.signedOut);
   }

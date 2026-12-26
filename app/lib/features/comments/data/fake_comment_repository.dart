@@ -171,6 +171,8 @@ class FakeCommentRepository implements CommentRepository {
     final list = _byPost.putIfAbsent(postId, () => _generate(post));
 
     var depth = 0;
+    String? realParent = parentId;
+    Comment? target;
     if (parentId != null) {
       final i = list.indexWhere((c) => c.id == parentId);
       if (i < 0 || list[i].isDeleted) {
@@ -179,12 +181,13 @@ class FakeCommentRepository implements CommentRepository {
           code: 'not_found',
         );
       }
-      depth = list[i].depth + 1;
-      if (depth > CommentRules.maxDepth) {
-        throw const CommentException(
-          'Balasan sudah mencapai batas tingkat',
-          code: 'max_depth',
-        );
+      target = list[i];
+      if (target.depth >= CommentRules.maxDepth) {
+        // Sama seperti server: balasan tingkat 3 sejajar dengan yang dibalas.
+        realParent = target.parentId;
+        depth = CommentRules.maxDepth;
+      } else {
+        depth = target.depth + 1;
       }
     }
 
@@ -192,8 +195,11 @@ class FakeCommentRepository implements CommentRepository {
     final created = Comment(
       id: '${postId}_n${++_counter}',
       postId: postId,
-      parentId: parentId,
+      parentId: realParent,
       depth: depth,
+      replyToId: target?.id,
+      replyToUsername: target?.authorUsername,
+      replyToAnonymous: target?.isAnonymousOp ?? false,
       body: body.trim(),
       authorUsername: isOp && post.isAnonymous ? null : user.username,
       authorAvatar: isOp && post.isAnonymous ? null : user.avatarPath,
@@ -325,6 +331,9 @@ class FakeCommentRepository implements CommentRepository {
         postId: post.id,
         parentId: d.parent,
         depth: depth,
+        replyToId: parent?.id,
+        replyToUsername: parent?.authorUsername,
+        replyToAnonymous: parent?.isAnonymousOp ?? false,
         body: d.deleted ? null : d.body,
         status: d.deleted ? CommentStatus.deleted : CommentStatus.active,
         authorUsername: anonOp ? null : d.author,

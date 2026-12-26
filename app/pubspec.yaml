@@ -49,6 +49,13 @@ dependencies:
   flutter_linkify: ^6.0.0
   shimmer: ^4.0.0
   flutter_svg: ^2.2.0
+  image: ^4.13.1
+  gal: ^3.0.2
+  file_saver: ^0.7.0
+  http: ^1.7.0
+  geolocator: ^14.0.2
+  firebase_core: ^5.3.0
+  firebase_messaging: ^17.2.0
 
 dev_dependencies:
   flutter_test:

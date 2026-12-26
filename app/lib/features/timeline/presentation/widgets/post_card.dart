@@ -227,6 +227,7 @@ class PostCard extends StatelessWidget {
                 const SizedBox(height: 14),
                 PostImageGallery(
                   images: post.images,
+                  preferThumb: !expanded, // feed: thumbnail; detail: gambar penuh
                   onTap:
                       onImageTap ??
                       (i) => showImageViewer(

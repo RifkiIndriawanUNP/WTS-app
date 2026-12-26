@@ -308,6 +308,27 @@ class FakeDmRepository implements DmRepository {
   }
 
   @override
+  Future<String?> findUserId(String username) async =>
+      _dir.byUsername(username)?.id;
+
+  @override
+  Future<List<AppUser>> searchUsers(String query) async {
+    final q = query.trim().toLowerCase().replaceFirst('@', '');
+    return AppUserRegistry.all()
+        .where((u) => u.id != _me && u.dmEnabled)
+        .where((u) => q.isEmpty || u.username.toLowerCase().contains(q))
+        .toList();
+  }
+
+  bool _dmEnabled = true;
+
+  @override
+  Future<bool> loadDmEnabled() async => _dmEnabled;
+
+  @override
+  Future<void> setDmEnabled(bool enabled) async => _dmEnabled = enabled;
+
+  @override
   Future<void> markRead(String id) async {
     final c = _get(id);
     if (c.unread == 0) return;

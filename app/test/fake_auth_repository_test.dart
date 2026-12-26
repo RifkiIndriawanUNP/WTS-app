@@ -152,9 +152,4 @@ void main() {
     final second = await register(email, 'fajar_k');
     expect(second.id, isNot(first.id));
   });
-
-  test('Google non-kampus ditolak', () async {
-    final result = await repo.signInWithGoogle(email: 'rina@gmail.com');
-    expect(result.outcome, VerifyOutcome.invalidDomain);
-  });
 }

@@ -142,6 +142,8 @@ class _MarketFilterSheetState extends ConsumerState<MarketFilterSheet> {
                           () => upd((d) => d.copyWith(type: ListingType.sell))),
                       _pill('Sewa', _draft.type == ListingType.rent,
                           () => upd((d) => d.copyWith(type: ListingType.rent))),
+                      _pill('Gratis', _draft.type == ListingType.free,
+                          () => upd((d) => d.copyWith(type: ListingType.free))),
                     ]),
                   ),
                   _Section(

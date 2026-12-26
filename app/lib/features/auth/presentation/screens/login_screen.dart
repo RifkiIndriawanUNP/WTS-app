@@ -11,7 +11,6 @@ import '../../data/auth_repository.dart';
 import '../../domain/legal_texts.dart';
 import '../providers/auth_providers.dart';
 import '../widgets/auth_ui.dart';
-import '../widgets/google_account_sheet.dart';
 import '../widgets/legal_sheet.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -25,7 +24,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final TextEditingController _email = TextEditingController();
   String? _error;
   bool _sending = false;
-  bool _googleLoading = false;
 
   @override
   void dispose() {
@@ -58,46 +56,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  Future<void> _continueWithGoogle() async {
-    FocusScope.of(context).unfocus();
-    final account = await showGoogleAccountSheet(context);
-    if (account == null || !mounted) {
-      return;
-    }
-
-    setState(() {
-      _googleLoading = true;
-      _error = null;
-    });
-    final result = await ref
-        .read(authControllerProvider.notifier)
-        .signInWithGoogle(email: account.email);
-    if (!mounted) {
-      return;
-    }
-    setState(() => _googleLoading = false);
-
-    switch (result.outcome) {
-      case VerifyOutcome.existingUser:
-        context.go(AuthRoutes.home);
-      case VerifyOutcome.newUser:
-        context.go(AuthRoutes.setupProfile);
-      case VerifyOutcome.invalidDomain:
-        setState(
-          () => _error =
-              'Akun Google harus memakai email kampus @${AppConstants.campusEmailDomain}',
-        );
-      case VerifyOutcome.banned:
-      case VerifyOutcome.suspended:
-        context.go(AuthRoutes.restricted);
-      default:
-        break;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final busy = _sending || _googleLoading;
+    final busy = _sending;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: kAuthOverlay,
@@ -181,24 +142,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       AuthOutlinedButton(
                         label: 'Kirim kode ke email',
                         loading: _sending,
-                        onPressed: _googleLoading ? null : _sendCode,
+                        onPressed: _sendCode,
                       ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 30),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 41),
-                  child: _OrDivider(),
-                ),
-                const SizedBox(height: 15),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 31),
-                  child: AuthPrimaryButton(
-                    label: 'Lanjut dengan Google',
-                    leading: const GoogleMark(),
-                    loading: _googleLoading,
-                    onPressed: _sending ? null : _continueWithGoogle,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -211,34 +157,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    const line = Expanded(
-      child: Divider(height: 1, thickness: 1, color: Color(0xFFD9DDE6)),
-    );
-    return Row(
-      children: [
-        line,
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(
-            'atau',
-            style: authText(
-              size: 13,
-              weight: FontWeight.w500,
-              color: AuthColors.ink,
-            ),
-          ),
-        ),
-        line,
-      ],
     );
   }
 }
