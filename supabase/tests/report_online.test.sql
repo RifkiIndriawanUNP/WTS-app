@@ -66,9 +66,9 @@ reset role;
 -- ---- staf membaca antrean ----
 select pg_temp.as_user('00000000-0000-0000-0000-000000000c02');
 select is((select count(*) from public.reports_staff where status = 'pending'), 3::bigint, 'moderator melihat 3 laporan menunggu');
-select ok((select snapshot is not null and target_user_id = '00000000-0000-0000-0000-000000000c03'
+select ok((select snapshot is not null and target_user_id is null and not (snapshot ? 'author_id')
              from public.reports_staff where target_type = 'post' and target_id = '00000000-0000-0000-0000-000000000d01'),
-          'kolom yang dibaca aplikasi tersedia: snapshot + target_user_id');
+          'antrean staf: snapshot tersedia, identitas penulis anonim disamarkan');
 select is((select author_username from public.comments_public where id = '00000000-0000-0000-0000-000000000e01'), null,
           'komentar OP anonim: username penulis tetap tersamar untuk moderator');
 select is((select count(*) from public.profiles where id in ('00000000-0000-0000-0000-000000000c03','00000000-0000-0000-0000-000000000c04')), 2::bigint,

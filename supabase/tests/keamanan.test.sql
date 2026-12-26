@@ -52,7 +52,7 @@ select is_empty($$
    where n.nspname = 'public' and p.prokind = 'f'
      and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))
      and p.proname <> all (array[
-       'is_staff','is_admin','is_super_admin','is_muted','is_active_user','is_internal','is_blocked_between','is_dm_member','is_market_member',
+       'is_staff','is_admin','is_super_admin','is_muted','is_anon_author','is_active_user','is_internal','is_blocked_between','is_dm_member','is_market_member',
        'is_chat_member','is_post_visible','can_comment','is_comment_visible','is_product_visible','can_send_dm',
        'can_send_market','fmt_rp','ping',
        'touch_last_login','delete_my_account','create_post','delete_comment','create_product','extend_product',
@@ -81,8 +81,8 @@ select throws_ok($$select handled_by from public.appeals$$,      '42501', null, 
 reset role; select set_config('request.jwt.claims', '{}', true);
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a4');
 select is((select count(*)::int from public.reports_staff), 1, 'H2: admin melihat laporan lewat reports_staff');
-select is((select target_user_id from public.reports_staff limit 1), '00000000-0000-0000-0000-0000000000a1'::uuid,
-          'H2: admin melihat target_user_id');
+select is((select target_user_id from public.reports_staff limit 1), null,
+          'H2: admin TIDAK melihat target_user_id untuk target anonim (lewat admin_reveal_author)');
 select is((select report_count::int from public.reports_staff limit 1), 1, 'H2: report_count tersedia untuk staf');
 
 -- =========================== H3: cooldown username ===========================

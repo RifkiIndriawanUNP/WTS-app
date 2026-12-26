@@ -26,6 +26,13 @@ language sql stable security definer set search_path = public as $$
                  where id = auth.uid() and role = 'admin' and status = 'active')
 $$;
 
+-- True bila komentar ini ditulis OP anonim (penulis postingan anonim). Security definer agar tetap
+-- benar saat dipanggil dari policy RLS oleh staf yang tidak boleh membaca postingan anonim.
+create or replace function public.is_anon_author(p_post uuid, p_author uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from posts p where p.id = p_post and p.is_anonymous and p.author_id = p_author)
+$$;
+
 create or replace function public.is_super_admin() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from profiles
@@ -1152,8 +1159,19 @@ select p.id, p.username, p.avatar_path, p.prodi_id, pd.name as prodi_name, p.bio
 
 -- H2: staf membaca laporan lewat view ini (kolom lengkap + jumlah laporan per target).
 -- Pelapor biasa HANYA punya GRANT kolom aman pada tabel reports (lihat 0003).
+-- Identitas penulis ANONIM disamarkan dari semua staf (moderator maupun admin): target_user_id
+-- dikosongkan dan author_id dibuang dari snapshot. Admin membukanya lewat admin_reveal_author (diaudit).
 create or replace view public.reports_staff with (security_invoker = false) as
-select r.*,
+select r.id, r.reporter_id, r.target_type, r.target_id,
+       case when a.anon then null else r.target_user_id end as target_user_id,
+       r.reason, r.note,
+       case when a.anon then r.snapshot - 'author_id' else r.snapshot end as snapshot,
+       r.status, r.action, r.handled_by, r.handled_at, r.created_at,
        count(*) over (partition by r.target_type, r.target_id) as report_count
   from public.reports r
+ cross join lateral (
+   select (r.target_type = 'post' and exists (select 1 from public.posts p where p.id = r.target_id and p.is_anonymous))
+       or (r.target_type = 'comment' and exists (select 1 from public.comments c join public.posts p on p.id = c.post_id
+                                                  where c.id = r.target_id and p.is_anonymous and c.author_id = p.author_id)) as anon
+ ) a
  where (select public.is_staff());
