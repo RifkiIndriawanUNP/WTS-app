@@ -1,1 +1,1 @@
-export {};
+export { SavedView } from "./components/SavedView";

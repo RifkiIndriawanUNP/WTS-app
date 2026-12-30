@@ -1,1 +1,1 @@
-export {};
+export { SearchPage } from "./components/SearchPage";
