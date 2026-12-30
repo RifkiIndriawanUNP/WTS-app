@@ -790,7 +790,7 @@ class ScheduleCard extends StatelessWidget {
   final DateTime meetAt;
   final String place;
 
-  /// Tombol "Berangkat" sudah boleh ditekan (1 jam sebelum waktu temu).
+  /// Tombol "Berangkat" sudah boleh ditekan (waktu temu sudah tiba).
   final bool departEnabled;
 
   /// Saya sudah menekan Berangkat.
@@ -828,7 +828,6 @@ class ScheduleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final opens = meetAt.subtract(const Duration(hours: 1));
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
@@ -936,7 +935,7 @@ class ScheduleCard extends StatelessWidget {
           ),
           _bullet(
             FeatureIcons.clock,
-            'Tombol Berangkat aktif ${slotLabel(opens)}',
+            'Tombol Berangkat aktif ${slotLabel(meetAt)}',
           ),
           _bullet(
             FeatureIcons.tag,
@@ -1778,6 +1777,74 @@ class _RatingSheetState extends State<_RatingSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// COD tanpa jadwal: bisa berangkat kapan saja, atau dijadwalkan.
+class DepartCard extends StatelessWidget {
+  const DepartCard({
+    super.key,
+    required this.place,
+    required this.onSchedule,
+    required this.onDepart,
+  });
+
+  final String place;
+  final VoidCallback onSchedule;
+  final VoidCallback onDepart;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(18),
+      decoration: chatCardDecoration(radius: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Harga sudah sepakat',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: ChatColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'COD di $place. Berangkat kapan saja, atau jadwalkan dulu '
+            'tanggal dan tempatnya.',
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: ChatColors.muted,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: ChatButton(
+                  label: 'Jadwalkan',
+                  filled: false,
+                  height: 50,
+                  onTap: onSchedule,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ChatButton(
+                  label: 'Berangkat',
+                  filled: true,
+                  height: 50,
+                  onTap: onDepart,
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -20,6 +20,9 @@ enum VerifyOutcome {
   banned,
   suspended,
   invalidDomain,
+
+  /// Email harus diverifikasi dengan OTP dulu.
+  needsOtp,
 }
 
 class VerifyResult {
@@ -42,11 +45,33 @@ class VerifyResult {
 /// FakeAuthRepository; implementasi Supabase (auth.signInWithOtp, tabel
 /// profiles, RPC delete_my_account, touch_last_login) dibuat kemudian.
 ///
-/// Masuk hanya lewat email kampus + kode OTP (tidak ada login Google).
+/// Masuk dengan email + kata sandi tanpa OTP. OTP dipakai saat daftar,
+/// "Lanjut dengan Google" (email + OTP), dan lupa kata sandi.
 abstract class AuthRepository {
   Future<UserProfile?> restoreSession();
 
-  Future<void> sendOtp(String email);
+  /// Kode error: `invalid_credentials`, `invalid_domain`, `rate_limit`.
+  Future<VerifyResult> signInWithPassword({
+    required String email,
+    required String password,
+  });
+
+  /// Selalu mengirim kode OTP dan mengembalikan [VerifyOutcome.needsOtp].
+  /// Kode error: `email_taken`, `weak_password`, `invalid_domain`.
+  Future<VerifyResult> signUp({
+    required String email,
+    required String password,
+  });
+
+  /// [createUser] false = hanya untuk akun yang sudah ada (lupa kata sandi).
+  Future<void> sendOtp(String email, {bool createUser = true});
+
+  /// Ganti/buat kata sandi akun yang sesinya sedang aktif.
+  Future<void> setPassword(String password);
+
+  /// Apakah akun pada sesi ini sudah punya kata sandi.
+  bool get hasPassword;
+
 
   Future<VerifyResult> verifyOtp({required String email, required String code});
 
@@ -66,7 +91,7 @@ abstract class AuthRepository {
   });
 
   /// Mengganti isi profil (null = dikosongkan untuk kolom opsional, KECUALI
-  /// [angkatan]: null = tidak diubah).
+  /// [angkatan]: null = tidak diubah, kecuali [clearAngkatan]).
   /// Kode error: `username_invalid`, `username_taken`, `username_cooldown`,
   /// `bio_invalid`, `angkatan_invalid`, `not_found`.
   Future<UserProfile> updateProfile({
@@ -76,6 +101,7 @@ abstract class AuthRepository {
     String? bio,
     String? avatarPath,
     int? angkatan,
+    bool clearAngkatan = false,
   });
 
   /// Atur sampul profil. [bannerPath] null = hapus; path lokal = unggah;

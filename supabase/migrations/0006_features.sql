@@ -304,8 +304,8 @@ begin
     update products set status = 'booked' where id = p.id;
     insert into messages (market_chat_id, sender_id, type, body, meta)
     values (c.id, null, 'system',
-            case when o.price = 0 then 'Permintaan disetujui. Silakan atur titik temu COD.'
-                 else 'Harga disepakati ' || public.fmt_rp(o.price) || '. Silakan atur titik temu COD.' end,
+            case when o.price = 0 then 'Permintaan disetujui. Silakan berangkat kapan saja atau jadwalkan lewat menu +.'
+                 else 'Harga disepakati ' || public.fmt_rp(o.price) || '. Silakan berangkat kapan saja atau jadwalkan lewat menu +.' end,
             jsonb_build_object('event', 'agreed', 'price', o.price, 'meet_at', v_meet, 'place_id', v_place));
     perform public.notify(other, 'market_agreed', jsonb_build_object('chat_id', c.id, 'price', o.price));
   elsif p_action = 'reject' then
@@ -351,8 +351,8 @@ begin
     update market_chats set status = 'sold', sold_at = now(), delete_at = now() + interval '7 days' where id = p_chat;
     insert into messages (market_chat_id, sender_id, type, body, meta)
     values (p_chat, null, 'system',
-            case when v_free then 'Barang sudah diberikan. Terima kasih! Chat ini akan dihapus otomatis 7 hari lagi.'
-                 else 'Barang terjual. Terima kasih! Chat ini akan dihapus otomatis 7 hari lagi.' end,
+            case when v_free then 'Barang sudah diberikan. Terima kasih! Chat tetap terbuka 3 hari, lalu ditutup dan dihapus pada hari ke-7.'
+                 else 'Barang terjual. Terima kasih! Chat tetap terbuka 3 hari, lalu ditutup dan dihapus pada hari ke-7.' end,
             '{"event":"sold"}');
     perform public.notify(c.buyer_id, 'market_sold', jsonb_build_object('chat_id', p_chat, 'product_id', p_product));
   end if;

@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../auth_routes.dart';
 import '../../data/auth_repository.dart';
+import '../../data/fake_auth_repository.dart';
 import '../providers/auth_providers.dart';
 import '../widgets/auth_ui.dart';
 import '../widgets/otp_input.dart';
@@ -141,7 +142,18 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     }
     setState(() => _verifying = false);
 
+    final recovering =
+        ref.read(authControllerProvider).purpose == OtpPurpose.recovery;
+    if (recovering &&
+        (result.outcome == VerifyOutcome.existingUser ||
+            result.outcome == VerifyOutcome.newUser)) {
+      context.go(AuthRoutes.recovery);
+      return;
+    }
+
     switch (result.outcome) {
+      case VerifyOutcome.needsOtp:
+        break; // hanya muncul dari alur kata sandi
       case VerifyOutcome.existingUser:
         context.go(AuthRoutes.home);
       case VerifyOutcome.newUser:
@@ -175,6 +187,10 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final recovering = ref.watch(
+      authControllerProvider.select((s) => s.purpose == OtpPurpose.recovery),
+    );
+    final simulated = ref.watch(authRepositoryProvider) is FakeAuthRepository;
     final email =
         ref.watch(authControllerProvider.select((s) => s.pendingEmail)) ?? '';
     final body = authText(
@@ -197,11 +213,13 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 13, 36, 0),
-                  child: StepProgressHeader(
-                    current: 1,
-                    total: 2,
-                    onBack: _changeEmail,
-                  ),
+                  child: recovering
+                      ? AuthBackButton(onPressed: _changeEmail)
+                      : StepProgressHeader(
+                          current: 1,
+                          total: 2,
+                          onBack: _changeEmail,
+                        ),
                 ),
                 const SizedBox(height: 46),
                 Padding(
@@ -349,7 +367,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     ),
                   ),
                 ),
-                if (kDebugMode) ...[
+                if (kDebugMode && simulated) ...[
                   const SizedBox(height: 10),
                   Center(
                     child: Text(

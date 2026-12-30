@@ -248,10 +248,12 @@ Future<OfferDraft?> showEditOfferSheet(
   required String initialPlace,
   required String warning,
   String ctaLabel = 'Kirim kesepakatan baru',
+  bool withMeetup = true,
 }) {
   return showChatSheet<OfferDraft>(
     context,
     builder: (_) => _EditOfferSheet(
+      withMeetup: withMeetup,
       title: title,
       subtitle: subtitle,
       baseLabel: baseLabel,
@@ -275,6 +277,7 @@ class _EditOfferSheet extends StatefulWidget {
     required this.initialMeetAt,
     required this.initialPlace,
     required this.warning,
+    this.withMeetup = true,
     required this.ctaLabel,
   });
 
@@ -287,6 +290,7 @@ class _EditOfferSheet extends StatefulWidget {
   final String initialPlace;
   final String warning;
   final String ctaLabel;
+  final bool withMeetup;
 
   @override
   State<_EditOfferSheet> createState() => _EditOfferSheetState();
@@ -430,7 +434,7 @@ class _EditOfferSheetState extends State<_EditOfferSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _section('1 · Harga'),
+            _section(widget.withMeetup ? '1 · Harga' : 'Harga'),
             Center(
               child: Text(
                 widget.baseLabel,
@@ -490,6 +494,7 @@ class _EditOfferSheetState extends State<_EditOfferSheet> {
                   ),
               ],
             ),
+            if (widget.withMeetup) ...[
             _section('2 · Waktu'),
             _infoRow(
               icon: FeatureIcons.calendarDays,
@@ -505,6 +510,7 @@ class _EditOfferSheetState extends State<_EditOfferSheet> {
               sub: 'Pilih titik yang ramai dan mudah ditemukan',
               onTap: _editPlace,
             ),
+            ],
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(14),
@@ -549,4 +555,4 @@ class _EditOfferSheetState extends State<_EditOfferSheet> {
       ),
     );
   }
-}
+}

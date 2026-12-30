@@ -116,6 +116,10 @@ select throws_ok($$select public.send_offer((select id from public.market_chats 
 select pg_temp.as_user('00000000-0000-0000-0000-000000000c01');
 select lives_ok($$select public.set_meetup((select id from public.market_chats where buyer_id = '00000000-0000-0000-0000-000000000c02'),
     now() + interval '3 hours', (select min(id) from public.meeting_points), 'dekat pintu')$$, 'penjual mengubah jadwal');
+select throws_ok($$select public.set_chat_progress((select id from public.market_chats where buyer_id = '00000000-0000-0000-0000-000000000c02'), 'departed')$$,
+                 'P0001', 'too_early', 'berangkat sebelum jadwal ditolak');
+select lives_ok($$select public.set_meetup((select id from public.market_chats where buyer_id = '00000000-0000-0000-0000-000000000c02'),
+    now(), (select min(id) from public.meeting_points), 'dekat pintu')$$, 'jadwal dimajukan ke sekarang');
 select lives_ok($$select public.set_chat_progress((select id from public.market_chats where buyer_id = '00000000-0000-0000-0000-000000000c02'), 'departed')$$,
                 'penjual berangkat');
 select is((select status::text from public.market_chats where buyer_id = '00000000-0000-0000-0000-000000000c02'), 'on_the_way', 'status on_the_way');

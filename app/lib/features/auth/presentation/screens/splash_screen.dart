@@ -24,7 +24,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   Future<void> _boot() async {
     final minDelay = Future<void>.delayed(const Duration(milliseconds: 1700));
-    final user = await ref.read(authControllerProvider.notifier).restore();
+    final controller = ref.read(authControllerProvider.notifier);
+    final user = await controller.restore();
     final seenIntro = await AppPrefs.hasSeenIntro();
     await minDelay;
     if (!mounted) {

@@ -95,7 +95,11 @@ class ProfileHeader extends StatelessWidget {
         ? ''
         : " '${(profile.angkatan! % 100).toString().padLeft(2, '0')}";
     final subtitle =
-        '@${profile.username} · ${profile.prodiName ?? 'Belum diisi'}$angkatan';
+        [
+          '@${profile.username}',
+          if (profile.prodiName != null) '${profile.prodiName}$angkatan',
+          if (profile.prodiName == null && angkatan.isNotEmpty) angkatan.trim(),
+        ].join(' · ');
     final title = profile.displayName ?? '@${profile.username}';
 
     return Column(
@@ -297,7 +301,7 @@ class ProfileHeader extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   const StatusPill(
-                    label: 'Mahasiswa terverifikasi',
+                    label: 'Akun kampus terverifikasi',
                     icon: Icons.check_circle_outline_rounded,
                     fg: Color(0xFF047857),
                     bg: Color(0xFFECFDF5),

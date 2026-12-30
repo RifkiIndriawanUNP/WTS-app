@@ -30,8 +30,18 @@ final marketChatRepositoryProvider = Provider<MarketChatRepository>((ref) {
   );
 });
 
+/// Chat negosiasi yang belum berisi pesan/tawaran (pembeli baru membuka dari
+/// detail produk) tidak ditampilkan di daftar, untuk pembeli maupun penjual.
+bool chatHasStarted(MarketChat c) =>
+    c.status != MarketChatStatus.negotiating ||
+    c.offers.isNotEmpty ||
+    c.messages.any((m) => !m.isSystem);
+
 final marketChatsProvider = StreamProvider<List<MarketChat>>(
-  (ref) => ref.watch(marketChatRepositoryProvider).watchChats(),
+  (ref) => ref
+      .watch(marketChatRepositoryProvider)
+      .watchChats()
+      .map((l) => l.where(chatHasStarted).toList()),
 );
 
 final marketChatProvider = StreamProvider.family<MarketChat?, String>(

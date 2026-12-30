@@ -18,8 +18,7 @@ import 'package:wts/features/moderation/domain/report_case.dart';
 /// - Banding: `appeals` (kirim sendiri), putusan lewat RPC `decide_appeal`.
 /// Semua pengecekan peran ada di server; aplikasi hanya menampilkan.
 class SupabaseReportRepository implements ReportRepository {
-  SupabaseReportRepository(this._client, {required String meId})
-    : _meId = meId;
+  SupabaseReportRepository(this._client, {required this._meId});
 
   final sb.SupabaseClient _client;
   final String _meId;

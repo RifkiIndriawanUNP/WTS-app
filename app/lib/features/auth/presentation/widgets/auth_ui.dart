@@ -217,7 +217,10 @@ class _PillShell extends StatelessWidget {
     required this.borderWidth,
     this.height = AppType.buttonHeight,
     this.onTap,
+    this.radius = 16,
   });
+
+  final double radius;
 
   final Widget child;
   final Color borderColor;
@@ -229,7 +232,8 @@ class _PillShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.white,
-      shape: StadiumBorder(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
         side: BorderSide(color: borderColor, width: borderWidth),
       ),
       clipBehavior: Clip.antiAlias,
@@ -247,7 +251,7 @@ class _PillShell extends StatelessWidget {
   }
 }
 
-/// Kolom isian teks berbentuk pil + pesan galat di bawahnya.
+/// Kolom isian teks bersudut bulat + pesan galat di bawahnya.
 class AuthPillField extends StatelessWidget {
   const AuthPillField({
     super.key,
@@ -264,6 +268,7 @@ class AuthPillField extends StatelessWidget {
     this.suffix,
     this.errorText,
     this.enabled = true,
+    this.obscureText = false,
     this.keyboardType,
     this.textInputAction,
     this.autofillHints,
@@ -285,6 +290,7 @@ class AuthPillField extends StatelessWidget {
   final Widget? suffix;
   final String? errorText;
   final bool enabled;
+  final bool obscureText;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
@@ -320,6 +326,7 @@ class AuthPillField extends StatelessWidget {
                 child: TextField(
                   controller: controller,
                   enabled: enabled,
+                  obscureText: obscureText,
                   keyboardType: keyboardType,
                   textInputAction: textInputAction,
                   autofillHints: autofillHints,
@@ -459,6 +466,32 @@ class WtsWordmark extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Tombol kembali bulat putih berbayang.
+class AuthBackButton extends StatelessWidget {
+  const AuthBackButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      shape: const CircleBorder(),
+      elevation: 3,
+      shadowColor: const Color(0x33000000),
+      child: IconButton(
+        onPressed: onPressed,
+        tooltip: 'Kembali',
+        icon: const WIcon(
+          Icons.arrow_back_ios_new_rounded,
+          size: 18,
+          color: AuthColors.navy,
+        ),
+      ),
     );
   }
 }

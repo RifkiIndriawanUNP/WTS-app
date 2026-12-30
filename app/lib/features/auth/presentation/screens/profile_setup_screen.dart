@@ -18,15 +18,15 @@ import '../../auth_routes.dart';
 import '../../data/auth_repository.dart';
 import '../../domain/user_profile.dart';
 import '../providers/auth_providers.dart';
+import '../widgets/auth_forms.dart';
 import '../widgets/auth_ui.dart';
 import '../widgets/step_progress.dart';
 import '../../../../shared/widgets/app_icons.dart';
 
 enum _UsernameStatus { idle, invalid, checking, available, taken }
 
-/// Pilihan angkatan: 4 tahun terakhir sampai tahun berjalan (mengikuti tanggal
-/// perangkat). Angkatan yang lebih lama bisa diubah di Edit Profil.
-final List<int> _angkatanOptions = angkatanChoices(count: 4);
+/// Pilihan angkatan: 10 tahun terakhir, terbaru di atas.
+final List<int> _angkatanOptions = angkatanChoices(count: 10).reversed.toList();
 
 /// Label tombol mengikuti desain ("Verifikasi"). Ganti ke 'Selesai' bila
 /// tombol ini seharusnya berbunyi lain.
@@ -42,7 +42,15 @@ class ProfileSetupScreen extends ConsumerStatefulWidget {
 class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _username = TextEditingController();
+  final TextEditingController _password = TextEditingController();
+  final TextEditingController _confirm = TextEditingController();
   Timer? _debounce;
+
+  /// Akun dari Google/OTP belum punya kata sandi, jadi wajib diisi.
+  bool _passwordRequired = true;
+  bool _isStudent = false;
+  String? _passwordError;
+  String? _confirmError;
 
   _UsernameStatus _usernameStatus = _UsernameStatus.idle;
   String? _usernameError;
@@ -61,6 +69,10 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
 
     _username.text = _usernameFromEmail(local);
     _name.text = _nameFromEmail(local);
+    // Yang baru diketik di layar Daftar diisikan lagi agar tidak mengetik ulang.
+    _password.text = auth.pendingPassword ?? '';
+    _confirm.text = _password.text;
+    _passwordRequired = !ref.read(authControllerProvider.notifier).hasPassword;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -79,6 +91,8 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     _debounce?.cancel();
     _name.dispose();
     _username.dispose();
+    _password.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 
@@ -303,6 +317,23 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     });
   }
 
+  Future<void> _pickAngkatan() async {
+    FocusScope.of(context).unfocus();
+    final result = await showOptionPicker(
+      context,
+      title: 'Pilih angkatan',
+      options: [for (final y in _angkatanOptions) '$y'],
+      selected: _angkatan?.toString(),
+    );
+    if (result == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _angkatan = int.tryParse(result);
+      _formError = null;
+    });
+  }
+
   // ---- Kirim -----------------------------------------------------------------
 
   void _back() {
@@ -324,13 +355,34 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     if (_usernameStatus != _UsernameStatus.available) {
       return _usernameError ?? 'Isi username yang valid';
     }
-    if (_prodi == null) {
+    if (_passwordRequired || _password.text.isNotEmpty) {
+      _passwordError = Validators.password(_password.text);
+      _confirmError = _confirm.text == _password.text
+          ? null
+          : 'Kata sandi tidak sama';
+      if (_passwordError != null || _confirmError != null) {
+        return _passwordError ?? _confirmError;
+      }
+    }
+    if (_isStudent && _prodi == null) {
       return 'Pilih jurusanmu';
     }
-    if (_angkatan == null) {
+    if (_isStudent && _angkatan == null) {
       return 'Pilih angkatanmu';
     }
     return null;
+  }
+
+  /// Tombol pucat selama isian wajib belum lengkap.
+  bool get _ready {
+    final passwordOk =
+        (!_passwordRequired && _password.text.isEmpty) ||
+        (Validators.password(_password.text) == null &&
+            _confirm.text == _password.text);
+    return _name.text.trim().length >= 2 &&
+        _usernameStatus == _UsernameStatus.available &&
+        passwordOk &&
+        (!_isStudent || (_prodi != null && _angkatan != null));
   }
 
   Future<void> _submit() async {
@@ -353,12 +405,13 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
           .read(authControllerProvider.notifier)
           .completeProfile(
             username: Validators.normalizeUsername(_username.text),
-            // Persetujuan diberikan di layar sebelumnya ("Dengan masuk, kamu
+            // Persetujuan diberikan di layar Masuk/Daftar ("Dengan masuk, kamu
             // setuju dengan Syarat & Ketentuan dan Kebijakan Privasi").
             acceptedTerms: true,
             displayName: _name.text.trim(),
-            prodiId: _prodi?.id,
-            angkatan: _angkatan,
+            prodiId: _isStudent ? _prodi?.id : null,
+            angkatan: _isStudent ? _angkatan : null,
+            password: _password.text,
             avatarPath: _avatarPath,
           );
       if (!mounted) {
@@ -419,35 +472,19 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 31),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Kenalan dulu, yuk',
-                          style: authText(
-                            size: 30,
-                            weight: FontWeight.w800,
-                            color: AuthColors.navy,
-                            letterSpacing: -0.7,
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Ini hanya sekali, pertama kali kamu masuk. Jurusan dan angkatan tampil di profil sebagai tanda terpercaya.',
-                          style: authText(
-                            size: 15,
-                            weight: FontWeight.w500,
-                            color: AuthColors.ink,
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
+                  Center(
+                    child: Text(
+                      'Kenalan dulu, yuk',
+                      style: authText(
+                        size: 28,
+                        weight: FontWeight.w800,
+                        color: AuthColors.navy,
+                        letterSpacing: -0.7,
+                        height: 1.2,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 16),
                   Center(
                     child: _AvatarPicker(
                       initials: _initials,
@@ -455,7 +492,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                       onTap: _pickAvatar,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 12),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 31),
                     child: Column(
@@ -503,7 +540,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                           borderWidth: 1.5,
                           height: 50,
                           keyboardType: TextInputType.text,
-                          textInputAction: TextInputAction.done,
+                          textInputAction: TextInputAction.next,
                           inputFormatters: [
                             FilteringTextInputFormatter.allow(
                               RegExp(r'[a-zA-Z0-9_]'),
@@ -521,51 +558,72 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                           },
                         ),
                         const SizedBox(height: 18),
-                        Text('Jurusan', style: labelStyle),
+                        Text('Kata sandi', style: labelStyle),
                         const SizedBox(height: 8),
-                        AuthSelectField(
-                          icon: Icons.verified_user_outlined,
-                          hintText: 'Pilih jurusan',
-                          value: _prodi?.name,
-                          onTap: _pickProdi,
+                        AuthPasswordField(
+                          controller: _password,
+                          hintText: 'Buat kata sandi',
+                          isNew: true,
+                          borderColor: AuthColors.outline,
+                          errorText: _passwordError,
+                          onChanged: (_) => setState(() {
+                            _passwordError = null;
+                            _formError = null;
+                          }),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 38),
-                    child: Text(
-                      'Angkatan',
-                      style: authText(
-                        size: 16,
-                        weight: FontWeight.w600,
-                        color: AuthColors.ink,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 34),
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < _angkatanOptions.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 10),
-                          Expanded(
-                            child: _YearChip(
-                              year: _angkatanOptions[i],
-                              selected: _angkatan == _angkatanOptions[i],
-                              onTap: () => setState(() {
-                                _angkatan = _angkatanOptions[i];
-                                _formError = null;
-                              }),
-                            ),
+                        const SizedBox(height: 8),
+                        PasswordChecklist(password: _password.text),
+                        const SizedBox(height: 18),
+                        Text('Konfirmasi kata sandi', style: labelStyle),
+                        const SizedBox(height: 8),
+                        AuthPasswordField(
+                          controller: _confirm,
+                          hintText: 'Ulangi kata sandi',
+                          isNew: true,
+                          borderColor: AuthColors.outline,
+                          errorText: _confirmError,
+                          textInputAction: TextInputAction.done,
+                          onChanged: (_) => setState(() {
+                            _confirmError = null;
+                            _formError = null;
+                          }),
+                        ),
+                        const SizedBox(height: 8),
+                        CheckboxListTile(
+                          value: _isStudent,
+                          onChanged: (v) => setState(() {
+                            _isStudent = v ?? false;
+                            _formError = null;
+                          }),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                          activeColor: AuthColors.outline,
+                          title: Text('Saya mahasiswa', style: labelStyle),
+                        ),
+                        if (_isStudent) ...[
+                          const SizedBox(height: 8),
+                          Text('Jurusan', style: labelStyle),
+                          const SizedBox(height: 8),
+                          AuthSelectField(
+                            icon: Icons.school_outlined,
+                            hintText: 'Pilih jurusan',
+                            value: _prodi?.name,
+                            onTap: _pickProdi,
+                          ),
+                          const SizedBox(height: 18),
+                          Text('Angkatan', style: labelStyle),
+                          const SizedBox(height: 8),
+                          AuthSelectField(
+                            icon: Icons.calendar_today_outlined,
+                            hintText: 'Pilih angkatan',
+                            value: _angkatan?.toString(),
+                            onTap: _pickAngkatan,
                           ),
                         ],
                       ],
                     ),
                   ),
-                  const SizedBox(height: 35),
+                  const SizedBox(height: 28),
                   if (_formError != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(34, 0, 34, 12),
@@ -582,28 +640,15 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                       ),
                     ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 50),
-                    child: Center(
-                      child: Text(
-                        'Nama dan foto diambil dari akun kampusmu. Bisa diubah nanti di Profil.',
-                        textAlign: TextAlign.center,
-                        style: authText(
-                          size: 12.5,
-                          weight: FontWeight.w500,
-                          color: AuthColors.ink,
-                          height: 1.75,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 11),
-                  Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: AuthPrimaryButton(
-                      label: _submitLabel,
-                      height: 54,
-                      loading: _submitting,
-                      onPressed: _submit,
+                    child: Opacity(
+                      opacity: _ready ? 1 : 0.45,
+                      child: AuthPrimaryButton(
+                        label: _submitLabel,
+                        height: 54,
+                        loading: _submitting,
+                        onPressed: _submit,
+                      ),
                     ),
                   ),
                 ],
@@ -699,48 +744,6 @@ class _AvatarPicker extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _YearChip extends StatelessWidget {
-  const _YearChip({
-    required this.year,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final int year;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? const Color(0xFF073696) : Colors.white,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected ? const Color(0xFF073696) : AuthColors.outline,
-          width: 1.2,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 50,
-          child: Center(
-            child: Text(
-              '$year',
-              style: authText(
-                size: 16,
-                weight: FontWeight.w800,
-                color: selected ? Colors.white : AuthColors.digit,
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

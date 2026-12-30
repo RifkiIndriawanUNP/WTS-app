@@ -23,7 +23,7 @@ import '../domain/product_query.dart';
 /// dengan signed URL. Data penjual dititipkan ke [AppUserRegistry] supaya
 /// layar yang memakai `userById(sellerId)` menampilkan penjual sungguhan.
 class SupabaseMarketRepository implements MarketRepository {
-  SupabaseMarketRepository(this._client, {AppUser? Function()? me}) : _me = me {
+  SupabaseMarketRepository(this._client, {this._me}) {
     _installRegistry();
   }
 

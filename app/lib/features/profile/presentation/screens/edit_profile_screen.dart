@@ -147,6 +147,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       title: 'Pilih angkatan',
       options: [for (final y in years) '$y'],
       selected: _angkatan?.toString(),
+      allowClear: true,
     );
     if (result == null || !mounted) {
       return;
@@ -195,6 +196,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             bio: bio.isEmpty ? null : bio,
             avatarPath: _avatarPath,
             angkatan: _angkatan,
+            clearAngkatan: _angkatan == null && _user.angkatan != null,
           );
       if (mounted) {
         Navigator.of(context).pop(true);

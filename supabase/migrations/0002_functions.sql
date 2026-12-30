@@ -916,6 +916,8 @@ begin
   who := case when uid = c.buyer_id then 'Pembeli' else 'Penjual' end;
   other := case when uid = c.buyer_id then c.seller_id else c.buyer_id end;
   if p_step = 'departed' then
+    -- COD tanpa jadwal boleh berangkat kapan saja; bila dijadwalkan, tunggu waktunya
+    if c.meet_at is not null and c.meet_at > now() then raise exception 'too_early'; end if;
     update market_chats set status = case when status = 'agreed' then 'on_the_way' else status end where id = p_chat;
     insert into messages (market_chat_id, sender_id, type, body, meta)
     values (p_chat, null, 'system', who || ' sedang berangkat.', jsonb_build_object('event','departed','by',uid));
@@ -986,7 +988,8 @@ language plpgsql security definer set search_path = public as $$
 declare c market_chats%rowtype; uid uuid := auth.uid();
 begin
   select * into c from market_chats where id = p_chat;
-  if not found or uid not in (c.buyer_id, c.seller_id) or c.status <> 'sold' then
+  if not found or uid not in (c.buyer_id, c.seller_id)
+     or not (c.status = 'sold' or (c.status = 'closed' and c.sold_at is not null)) then
     raise exception 'forbidden' using errcode = '42501';
   end if;
   insert into ratings (market_chat_id, rater_id, ratee_id, stars, comment)

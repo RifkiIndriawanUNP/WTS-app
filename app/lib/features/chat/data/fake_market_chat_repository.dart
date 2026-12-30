@@ -640,6 +640,9 @@ class FakeMarketChatRepository implements MarketChatRepository {
           throw _invalid;
         }
         if (c.departed.containsKey(by)) throw _invalid;
+        if (c.meetAt != null && c.meetAt!.isAfter(now)) {
+          throw const Failure('too_early', 'Belum waktunya berangkat.');
+        }
         _save(
           _post(
             c.copyWith(

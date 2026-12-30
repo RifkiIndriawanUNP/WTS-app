@@ -31,7 +31,7 @@ const List<_Slide> _slides = [
     image: 'assets/images/onboarding_1.png',
     width: 403,
     title: 'Selamat datang di WTS!',
-    body: 'Marketplace dan komunitas digital khusus mahasiswa Nusa Putra. Jual, sewa, dan berbagi bareng teman sekampus.',
+    body: 'Marketplace dan komunitas digital khusus warga Nusa Putra. Jual, sewa, dan berbagi bareng satu kampus.',
   ),
   _Slide(
     image: 'assets/images/onboarding_2.png',

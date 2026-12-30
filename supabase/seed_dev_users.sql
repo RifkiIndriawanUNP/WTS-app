@@ -27,9 +27,11 @@ begin
     values (
       '00000000-0000-0000-0000-000000000000', uid, 'authenticated', 'authenticated', em,
       extensions.crypt('Dev12345!', extensions.gen_salt('bf')), now(),
-      '{"provider":"email","providers":["email"]}', '{}', now(), now(),
+      '{"provider":"email","providers":["email"]}', '{"has_password":true}', now(), now(),
       '', '', '', '')
-    on conflict (id) do nothing;
+    on conflict (id) do update                              -- kata sandi selalu sesuai daftar
+      set encrypted_password = excluded.encrypted_password,
+          raw_user_meta_data = excluded.raw_user_meta_data;
 
     insert into auth.identities (
       id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)

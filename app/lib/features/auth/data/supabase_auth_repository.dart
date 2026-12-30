@@ -11,7 +11,7 @@ import '../domain/account_restriction.dart';
 import '../domain/user_profile.dart';
 import 'auth_repository.dart';
 
-/// Implementasi online: Supabase Auth (email OTP) + tabel profiles.
+/// Implementasi online: Supabase Auth (kata sandi dan OTP) + tabel profiles.
 /// Angkatan disimpan di kolom profiles.angkatan (migrasi 0006).
 /// displayName sudah dibuang dari backend (Analisis_Backend bab 12): nilainya
 /// diterima UI tetapi TIDAK disimpan.
@@ -40,45 +40,134 @@ class SupabaseAuthRepository implements AuthRepository {
     }
   }
 
-  @override
-  Future<void> sendOtp(String email) async {
+  static const _domainError = AuthException(
+    'Hanya email @${AppConstants.campusEmailDomain} yang bisa masuk',
+    code: 'invalid_domain',
+  );
+  static const _networkError = AuthException(
+    'Periksa koneksi internet lalu coba lagi.',
+    code: 'network',
+  );
+
+  String _campusEmail(String email) {
     final e = Validators.normalizeEmail(email);
-    if (!Validators.isCampusEmail(e)) {
-      throw const AuthException(
-        'Hanya email @${AppConstants.campusEmailDomain} yang bisa masuk',
-        code: 'invalid_domain',
-      );
+    if (!Validators.isCampusEmail(e)) throw _domainError;
+    return e;
+  }
+
+  AuthException _authError(sb.AuthException err, String fallback) {
+    final m = err.message.toLowerCase();
+    if (m.contains('email_domain_not_allowed')) return _domainError;
+    if (m.contains('email_banned')) {
+      return const AuthException('Email ini tidak dapat digunakan.',
+          code: 'email_banned');
     }
+    if (err.statusCode == '429' || m.contains('rate limit')) {
+      return const AuthException('Terlalu sering mencoba. Tunggu sebentar.',
+          code: 'rate_limit');
+    }
+    if (m.contains('invalid login credentials')) {
+      return const AuthException('Email atau kata sandi salah.',
+          code: 'invalid_credentials');
+    }
+    if (m.contains('already registered')) {
+      return const AuthException('Email sudah terdaftar. Silakan masuk.',
+          code: 'email_taken');
+    }
+    if (m.contains('signups not allowed')) {
+      return const AuthException('Email ini belum terdaftar.',
+          code: 'not_found');
+    }
+    if (m.contains('password should')) {
+      return const AuthException('Kata sandi belum memenuhi syarat.',
+          code: 'weak_password');
+    }
+    return AuthException(fallback, code: 'failed');
+  }
+
+  @override
+  Future<VerifyResult> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    final e = _campusEmail(email);
     try {
-      await _client.auth.signInWithOtp(email: e, shouldCreateUser: true);
+      await _client.auth.signInWithPassword(email: e, password: password);
     } on sb.AuthException catch (err) {
-      final m = err.message;
-      if (m.contains('email_domain_not_allowed')) {
-        throw const AuthException(
-          'Hanya email @${AppConstants.campusEmailDomain} yang bisa masuk',
-          code: 'invalid_domain',
-        );
+      if (err.message.toLowerCase().contains('not confirmed')) {
+        return const VerifyResult(VerifyOutcome.needsOtp);
       }
-      if (m.contains('email_banned')) {
-        throw const AuthException(
-          'Email ini tidak dapat digunakan.',
-          code: 'email_banned',
-        );
-      }
-      if (err.statusCode == '429' || m.toLowerCase().contains('rate limit')) {
-        throw const AuthException(
-          'Terlalu sering meminta kode. Tunggu sebentar.',
-          code: 'rate_limit',
-        );
-      }
-      throw AuthException('Gagal mengirim kode. Coba lagi.', code: 'send_failed');
+      throw _authError(err, 'Gagal masuk. Coba lagi.');
     } catch (_) {
-      throw const AuthException(
-        'Periksa koneksi internet lalu coba lagi.',
-        code: 'network',
+      throw _networkError;
+    }
+    return _afterAuth();
+  }
+
+  @override
+  Future<VerifyResult> signUp({
+    required String email,
+    required String password,
+  }) async {
+    final e = _campusEmail(email);
+    try {
+      final res = await _client.auth.signUp(
+        email: e,
+        password: password,
+        data: {'has_password': true},
       );
+      // Email yang sudah terverifikasi: server tidak memberi galat, hanya
+      // mengembalikan user tanpa identitas (dan tidak mengirim kode).
+      if (res.user?.identities?.isEmpty ?? false) {
+        throw const AuthException('Email sudah terdaftar. Silakan masuk.',
+            code: 'email_taken');
+      }
+      // Daftar selalu pakai OTP. Bila server terlanjur memberi sesi
+      // (enable_confirmations masih false), tutup lalu kirim kode.
+      if (res.session != null) {
+        await _client.auth.signOut(scope: sb.SignOutScope.local);
+        await sendOtp(e);
+      }
+    } on AuthException {
+      rethrow;
+    } on sb.AuthException catch (err) {
+      throw _authError(err, 'Gagal mendaftar. Coba lagi.');
+    } catch (_) {
+      throw _networkError;
+    }
+    return const VerifyResult(VerifyOutcome.needsOtp); // kode sudah terkirim
+  }
+
+  @override
+  Future<void> sendOtp(String email, {bool createUser = true}) async {
+    final e = _campusEmail(email);
+    try {
+      await _client.auth.signInWithOtp(email: e, shouldCreateUser: createUser);
+    } on sb.AuthException catch (err) {
+      throw _authError(err, 'Gagal mengirim kode. Coba lagi.');
+    } catch (_) {
+      throw _networkError;
     }
   }
+
+  @override
+  Future<void> setPassword(String password) async {
+    try {
+      await _client.auth.updateUser(
+        sb.UserAttributes(password: password, data: {'has_password': true}),
+      );
+    } on sb.AuthException catch (err) {
+      // Sama dengan kata sandi lama = sudah sesuai keinginan.
+      if (err.message.toLowerCase().contains('different from the old')) return;
+      throw _authError(err, 'Gagal menyimpan kata sandi. Coba lagi.');
+    } catch (_) {
+      throw _networkError;
+    }
+  }
+
+  @override
+  bool get hasPassword =>
+      _client.auth.currentUser?.userMetadata?['has_password'] == true;
 
   @override
   Future<VerifyResult> verifyOtp({
@@ -212,6 +301,7 @@ class SupabaseAuthRepository implements AuthRepository {
     String? bio,
     String? avatarPath,
     int? angkatan,
+    bool clearAngkatan = false,
   }) async {
     final u = Validators.normalizeUsername(username);
     if (Validators.bio(bio) != null) {
@@ -231,7 +321,8 @@ class SupabaseAuthRepository implements AuthRepository {
       'prodi_id': prodiId,
       'bio': cleanBio.isEmpty ? null : cleanBio,
     };
-    if (angkatan != null) values['angkatan'] = angkatan; // null = tidak diubah
+    // null = tidak diubah, kecuali diminta dikosongkan.
+    if (angkatan != null || clearAngkatan) values['angkatan'] = angkatan;
     if (avatarPath == null) {
       values['avatar_path'] = null; // foto dihapus
     } else if (!avatarPath.startsWith('http')) {

@@ -61,6 +61,83 @@ class FakeAuthRepository implements AuthRepository {
 
   final Map<String, _OtpEntry> _otps = {};
 
+  /// Kata sandi akun contoh (sama dengan seed_dev_users.sql).
+  static const String demoPassword = 'Dev12345!';
+  static const String _passwordsKey = 'wts.fake.passwords';
+
+  /// Email sesi yang sedang diproses.
+  String? _current;
+  final Set<String> _withPassword = {};
+
+  Future<Map<String, dynamic>> _loadPasswords() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_passwordsKey);
+    return raw == null
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+  }
+
+  Future<void> _storePassword(String email, String password) async {
+    final all = await _loadPasswords()..[email] = password;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_passwordsKey, jsonEncode(all));
+    _withPassword.add(email);
+  }
+
+  @override
+  Future<VerifyResult> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    await _delay();
+    final e = Validators.normalizeEmail(email);
+    final saved = (await _loadPasswords())[e] as String?;
+    final known = saved != null || (await _loadUsers()).containsKey(e);
+    if (!known || password != (saved ?? demoPassword)) {
+      throw const AuthException(
+        'Email atau kata sandi salah.',
+        code: 'invalid_credentials',
+      );
+    }
+    _current = e;
+    _withPassword.add(e);
+    return _afterAuth(e);
+  }
+
+  @override
+  Future<VerifyResult> signUp({
+    required String email,
+    required String password,
+  }) async {
+    await _delay();
+    final e = Validators.normalizeEmail(email);
+    if (!Validators.isCampusEmail(e)) {
+      throw const AuthException(
+        'Hanya email @${AppConstants.campusEmailDomain} yang bisa masuk',
+        code: 'invalid_domain',
+      );
+    }
+    if ((await _loadUsers()).containsKey(e)) {
+      throw const AuthException(
+        'Email sudah terdaftar. Silakan masuk.',
+        code: 'email_taken',
+      );
+    }
+    await _storePassword(e, password);
+    await sendOtp(e);
+    return const VerifyResult(VerifyOutcome.needsOtp);
+  }
+
+  @override
+  Future<void> setPassword(String password) async {
+    final e = _current;
+    if (e != null) await _storePassword(e, password);
+  }
+
+  @override
+  bool get hasPassword => _withPassword.contains(_current);
+
+
   Future<void> _delay([Duration? d]) => Future<void>.delayed(d ?? latency);
 
   Future<Map<String, dynamic>> _loadUsers() async {
@@ -142,9 +219,14 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> sendOtp(String email) async {
+  Future<void> sendOtp(String email, {bool createUser = true}) async {
     await _delay();
     final e = Validators.normalizeEmail(email);
+    if (!createUser &&
+        !(await _loadUsers()).containsKey(e) &&
+        !(await _loadPasswords()).containsKey(e)) {
+      throw const AuthException('Email ini belum terdaftar.', code: 'not_found');
+    }
     if (!Validators.isCampusEmail(e)) {
       throw const AuthException(
         'Hanya email @${AppConstants.campusEmailDomain} yang bisa masuk',
@@ -188,6 +270,8 @@ class FakeAuthRepository implements AuthRepository {
     }
 
     _otps.remove(e); // kode hanya bisa dipakai sekali
+    _current = e;
+    if ((await _loadPasswords()).containsKey(e)) _withPassword.add(e);
     return _afterAuth(e);
   }
 
@@ -304,6 +388,7 @@ class FakeAuthRepository implements AuthRepository {
     String? bio,
     String? avatarPath,
     int? angkatan,
+    bool clearAngkatan = false,
   }) async {
     await _delay();
     final e = Validators.normalizeEmail(email);
@@ -360,7 +445,7 @@ class FakeAuthRepository implements AuthRepository {
       prodiId: prodiId,
       prodiName: findFakeProdi(prodiId)?.name,
       displayName: current.displayName,
-      angkatan: angkatan ?? current.angkatan,
+      angkatan: clearAngkatan ? angkatan : angkatan ?? current.angkatan,
       isOfficial: current.isOfficial,
       avatarPath: avatarPath,
       bannerPath: current.bannerPath,
