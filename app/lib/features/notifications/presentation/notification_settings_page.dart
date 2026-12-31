@@ -1,9 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/features/chat/presentation/chat_ui.dart' show ChatThemed;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wts/features/notifications/presentation/notification_providers.dart';
 import 'package:wts/features/notifications/presentation/notification_style.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 class NotificationSettingsPage extends ConsumerWidget {
   const NotificationSettingsPage({super.key});
@@ -38,35 +41,16 @@ class NotificationSettingsPage extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: 32),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Row(
                 children: [
-                  Material(
-                    color: Colors.white,
-                    shape: const CircleBorder(),
-                    elevation: 3,
-                    shadowColor: const Color(0x261F3FA0),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => context.pop(),
-                      child: const SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(
-                          child: NotifSvg(
-                            'chevron-left-navy-24-0b2368',
-                            size: 28,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
+                  WtsBackButton(onTap: () => context.pop()),
+                  const SizedBox(width: 12),
                   const Text(
                     'Pengaturan notifikasi',
                     style: TextStyle(
-                      fontSize: 18.5,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
                       color: NotifColors.navy,
                     ),
                   ),
@@ -226,24 +210,18 @@ class _Card extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F1F3FA0),
-            blurRadius: 14,
-            offset: Offset(0, 4),
-          ),
-        ],
+        color: Colors.white.surfaceTone,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Color(0xFFDDE3F3).lineTone),
       ),
       child: Column(
         children: [
           for (var i = 0; i < rows.length; i++) ...[
             if (i > 0)
-              const Divider(
+              Divider(
                 height: 1,
                 indent: 72,
-                color: Color(0xFFF0F2F6),
+                color: Color(0xFFF0F2F6).lineTone,
               ),
             rows[i],
           ],

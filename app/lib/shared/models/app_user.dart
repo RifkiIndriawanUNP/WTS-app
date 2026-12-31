@@ -3,10 +3,8 @@ import '../widgets/avatar_style.dart';
 
 /// Model pengguna ringan untuk tampilan (kartu, chat, notifikasi, Market).
 ///
-/// Satu-satunya sumber datanya adalah daftar akun terpusat: akun contoh di
-/// `lib/dummy/dummy_accounts.dart` (lewat [AppUserRegistry]) atau profil yang
-/// sedang masuk ([AppUser.fromProfile]). Nanti diisi dari view
-/// `profiles_public`.
+/// Sumber datanya adalah cache `profiles_public` (lewat [AppUserRegistry])
+/// atau profil yang sedang masuk ([AppUser.fromProfile]).
 class AppUser {
   const AppUser({
     required this.id,
@@ -47,12 +45,20 @@ class AppUser {
   String get initials => AvatarStyle.initialsOf(username);
 }
 
-/// Pencarian pengguna yang dipasang sumber data (repo palsu: DummyDirectory,
-/// backend: cache `profiles_public`). Dipasang sekali saat data dimuat.
+/// Pencarian pengguna yang dipasang sumber data (cache `profiles_public`).
+/// Dipasang sekali saat data dimuat.
 abstract final class AppUserRegistry {
   static AppUser? Function(String id)? _byId;
   static AppUser? Function(String username)? _byUsername;
   static List<AppUser> Function()? _all;
+
+  /// Pengguna yang pernah dimuat repo mana pun (DM, Market, ...). Dipakai
+  /// sebagai cadangan, jadi satu repo tidak menimpa data repo lain.
+  static final Map<String, AppUser> _remembered = {};
+
+  static void remember(AppUser user) => _remembered[user.id] = user;
+
+  static void forgetAll() => _remembered.clear();
 
   static void install({
     required AppUser? Function(String id) byId,
@@ -64,9 +70,26 @@ abstract final class AppUserRegistry {
     _all = all;
   }
 
-  static AppUser? byId(String id) => _byId?.call(id);
-  static AppUser? byUsername(String username) => _byUsername?.call(username);
-  static List<AppUser> all() => _all?.call() ?? const [];
+  static AppUser? byId(String id) => _byId?.call(id) ?? _remembered[id];
+
+  static AppUser? byUsername(String username) {
+    final found = _byUsername?.call(username);
+    if (found != null) return found;
+    for (final u in _remembered.values) {
+      if (u.username == username) return u;
+    }
+    return null;
+  }
+
+  static List<AppUser> all() {
+    final base = _all?.call() ?? const <AppUser>[];
+    final ids = {for (final u in base) u.id};
+    return [
+      ...base,
+      for (final u in _remembered.values)
+        if (!ids.contains(u.id)) u,
+    ];
+  }
 }
 
 AppUser userById(String id) =>

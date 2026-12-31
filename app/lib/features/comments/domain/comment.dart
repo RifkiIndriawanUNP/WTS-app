@@ -15,7 +15,8 @@ abstract final class CommentRules {
   static const int bodyMin = 1;
   static const int bodyMax = 1000;
 
-  /// Kedalaman balasan: 0 = komentar utama, maksimal 2 (tiga tingkat).
+  /// Kedalaman thread: 0 = komentar utama, maksimal 2 (tiga tingkat). Membalas
+  /// komentar tingkat 3 tidak membuat tingkat baru.
   static const int maxDepth = 2;
   static const Duration editWindow = Duration(minutes: 5);
 
@@ -49,6 +50,9 @@ class Comment {
     this.editedAt,
     this.isMine = false,
     this.myVote = 0,
+    this.replyToId,
+    this.replyToUsername,
+    this.replyToAnonymous = false,
   });
 
   final String id;
@@ -76,10 +80,27 @@ class Comment {
   /// 1 = upvote, -1 = downvote, 0 = belum memilih.
   final int myVote;
 
+  /// Komentar yang sebenarnya dibalas (bisa berbeda dari [parentId]: balasan di
+  /// tingkat 3 tetap berinduk sama dengan yang dibalas, tidak membuat tingkat baru).
+  final String? replyToId;
+  final String? replyToUsername;
+  final bool replyToAnonymous;
+
   int get score => upvotes - downvotes;
   bool get isDeleted => status == CommentStatus.deleted;
   bool get isEdited => editedAt != null;
-  bool get canReply => depth < CommentRules.maxDepth && !isDeleted;
+  /// Semua komentar bisa dibalas; di tingkat 3 balasan sejajar (server yang meratakan).
+  bool get canReply => !isDeleted;
+
+  /// "@username" orang yang dibalas, "Anonim" bila penulis anonim, null bila bukan balasan.
+  String? get replyToLabel {
+    if (replyToId == null) {
+      return null;
+    }
+    return replyToAnonymous || replyToUsername == null
+        ? 'Anonim'
+        : '@$replyToUsername';
+  }
 
   String get authorLabel =>
       isAnonymousOp || authorUsername == null ? 'Anonim' : '@$authorUsername';
@@ -147,6 +168,9 @@ class Comment {
       editedAt: editedAt ?? this.editedAt,
       isMine: isMine ?? this.isMine,
       myVote: myVote ?? this.myVote,
+      replyToId: replyToId,
+      replyToUsername: replyToUsername,
+      replyToAnonymous: replyToAnonymous,
     );
   }
 }

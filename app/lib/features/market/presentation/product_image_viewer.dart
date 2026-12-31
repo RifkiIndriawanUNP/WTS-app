@@ -1,6 +1,16 @@
-import 'package:flutter/material.dart';
-import 'package:wts/features/market/domain/product.dart';
+import 'package:wts/shared/widgets/wts_viewer_bar.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wts/core/session/session.dart';
+import 'package:wts/core/theme/home_ui.dart'
+    show HomeAnchor, HomeColors, HomeMenuCard, HomeMenuItem, showHomePopover;
+import 'package:wts/features/market/presentation/market_providers.dart';
+import 'package:wts/features/moderation/domain/report.dart';
+import 'package:wts/features/moderation/presentation/widgets/report_sheet.dart';
 import 'package:wts/shared/widgets/app_icons.dart';
+import 'package:wts/shared/widgets/glass_sheet.dart';
+import 'package:wts/features/market/domain/product.dart';
 import 'package:wts/shared/widgets/soft_ui.dart';
 
 /// Tag Hero untuk foto ke-[index] produk [productId] (dipakai detail + viewer).
@@ -51,6 +61,7 @@ class _ProductImageViewerState extends State<_ProductImageViewer> {
   late final PageController _pageController;
   late int _index;
   bool _zoomed = false;
+  final GlobalKey _moreKey = GlobalKey();
 
   @override
   void initState() {
@@ -70,9 +81,67 @@ class _ProductImageViewerState extends State<_ProductImageViewer> {
     setState(() => _zoomed = zoomed);
   }
 
+  /// Menu opsi foto, muncul di bawah tombol titik tiga.
+  Future<void> _showOptions(WidgetRef ref) async {
+    final button = _moreKey.currentContext;
+    if (button == null) return;
+    final product = widget.product;
+    final saved = ref.read(savedProductIdsProvider).contains(product.id);
+    final own = product.sellerId == ref.read(currentUserProvider).id;
+    final items = <(String, IconData, String)>[
+      (
+        'save',
+        saved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        saved ? 'Hapus favorit' : 'Favoritkan',
+      ),
+      ('copy', Icons.link_rounded, 'Salin tautan'),
+      if (!own) ('report', Icons.flag_outlined, 'Laporkan'),
+    ];
+    final action = await showHomePopover<String>(
+      button,
+      anchor: HomeAnchor.rectOf(button),
+      width: 220,
+      menuHeight: items.length * 45.0 + 12,
+      menu: Builder(
+        builder: (ctx) => HomeMenuCard(
+          children: [
+            for (final (value, icon, label) in items)
+              HomeMenuItem(
+                icon: icon,
+                label: label,
+                color: value == 'report' ? HomeColors.danger : HomeColors.blue,
+                labelColor: value == 'report'
+                    ? HomeColors.danger
+                    : Colors.black,
+                divider: value != items.last.$1,
+                onTap: () => Navigator.of(ctx).pop(value),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'save':
+        ref.read(savedProductIdsProvider.notifier).toggle(product.id);
+      case 'copy':
+        final messenger = ScaffoldMessenger.of(context);
+        await Clipboard.setData(
+          ClipboardData(text: 'wts://product/${product.id}'),
+        );
+        messenger.showSnackBar(glassSnackBar('Tautan produk disalin'));
+      case 'report':
+        final sent = await showReportSheet(
+          context,
+          target: ReportTarget.product,
+          targetId: product.id,
+        );
+        if (sent && mounted) showReportSentSnack(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -89,69 +158,41 @@ class _ProductImageViewerState extends State<_ProductImageViewer> {
               _index = i;
               _zoomed = false;
             }),
-            itemBuilder: (_, i) => _ZoomablePhoto(
-              product: widget.product,
-              index: i,
-              onZoomChanged: _onZoomChanged,
+            itemBuilder: (_, i) => Consumer(
+              builder: (_, ref, _) => GestureDetector(
+                onLongPress: () {
+                  HapticFeedback.vibrate();
+                  _showOptions(ref);
+                },
+                child: _ZoomablePhoto(
+                  product: widget.product,
+                  index: i,
+                  onZoomChanged: _onZoomChanged,
+                ),
+              ),
             ),
           ),
           Positioned(
-            left: 12,
-            right: 12,
-            top: top + 8,
-            child: Row(
-              children: [
-                _CircleButton(
-                  icon: FeatureIcons.close,
-                  onTap: () => Navigator.of(context).maybePop(),
-                ),
-                const Spacer(),
-                if (widget.total > 1)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .16),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      '${_index + 1}/${widget.total}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+            top: 0,
+            left: 0,
+            right: 0,
+            child: WtsViewerBar(
+              index: _index,
+              total: widget.total,
+              onClose: () => Navigator.of(context).maybePop(),
+              trailing: Consumer(
+                builder: (_, ref, _) => KeyedSubtree(
+                  key: _moreKey,
+                  child: WtsViewerButton(
+                    icon: WtsIcons.ellipsis,
+                    label: 'Opsi lainnya',
+                    onTap: () => _showOptions(ref),
                   ),
-              ],
+                ),
+              ),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _CircleButton extends StatelessWidget {
-  const _CircleButton({required this.icon, required this.onTap});
-
-  final WtsIcon icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .16),
-          shape: BoxShape.circle,
-        ),
-        child: AppIcon(icon, color: Colors.white, size: 24),
       ),
     );
   }

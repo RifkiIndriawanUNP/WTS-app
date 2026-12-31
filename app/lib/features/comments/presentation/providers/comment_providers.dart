@@ -1,17 +1,29 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../auth/presentation/providers/auth_providers.dart';
-import '../../../timeline/presentation/providers/feed_providers.dart';
+import '../../../../core/supabase/supabase_providers.dart';
 import '../../data/comment_repository.dart';
-import '../../data/fake_comment_repository.dart';
+import '../../../timeline/presentation/providers/feed_providers.dart';
+import '../../data/supabase_comment_repository.dart';
 
-/// Ganti isi provider ini dengan implementasi Supabase saat backend siap.
-final commentRepositoryProvider = Provider<CommentRepository>((ref) {
-  final posts = ref.read(postRepositoryProvider);
-  return FakeCommentRepository(
-    // Jumlah & penulis postingan diambil dari repo postingan agar konsisten.
-    postLookup: (id) => posts.getPost(id),
-    currentUser: () => ref.read(authControllerProvider).user,
-    onCountChanged: posts.applyCommentDelta,
-  );
-});
+/// Komentar (Supabase).
+final commentRepositoryProvider = Provider<CommentRepository>(
+  (ref) => SupabaseCommentRepository(ref.watch(supabaseProvider)),
+);
+
+/// Riwayat komentar seorang pengguna (tab Komentar di profil), lengkap dengan
+/// postingan tempat tiap komentar ditulis.
+final userCommentsProvider = FutureProvider.autoDispose
+    .family<List<UserComment>, String>((ref, username) async {
+      final comments = await ref
+          .read(commentRepositoryProvider)
+          .fetchByAuthor(username);
+      if (comments.isEmpty) return const <UserComment>[];
+      final ids = {for (final c in comments) c.postId}.toList();
+      final posts = await ref.read(postRepositoryProvider).fetchByIds(ids);
+      final byId = {for (final p in posts) p.id: p};
+      return [
+        for (final c in comments)
+          if (byId[c.postId] != null)
+            UserComment(comment: c, post: byId[c.postId]!),
+      ];
+    });

@@ -1,7 +1,7 @@
 import 'package:wts/features/chat/domain/chat_models.dart';
 import 'package:wts/features/chat/domain/market_chat.dart';
 
-/// Kontrak chat market (COD). Implementasi palsu: data/fake_market_chat_repository.dart.
+/// Kontrak chat market (COD). Implementasi: data/supabase_market_chat_repository.dart.
 /// Nanti dipetakan ke RPC: open_market_chat, send_offer, respond_offer,
 /// set_chat_progress, mark_sold, cancel_market_chat, rate_deal, mark_read.
 abstract class MarketChatRepository {
@@ -21,8 +21,8 @@ abstract class MarketChatRepository {
 
   Future<void> deleteMessage(String chatId, String messageId);
 
-  /// Kesepakatan = harga + waktu + tempat. [meetAt]/[place] opsional
-  /// (default: besok 10.00 di titik temu produk).
+  /// Tawaran dari aplikasi hanya membawa harga; jadwal & tempat diatur lewat
+  /// [updateSchedule].
   Future<void> sendOffer(
     String chatId,
     int price, {
@@ -41,11 +41,12 @@ abstract class MarketChatRepository {
     String? reason,
   });
 
-  /// Ubah jadwal/tempat COD setelah sepakat.
+  /// Atur jadwal/tempat COD (boleh sejak negosiasi). [meetAt] null = tanpa
+  /// jadwal; [place] null = titik temu postingan.
   Future<void> updateSchedule(
     String chatId, {
-    required DateTime meetAt,
-    required String place,
+    DateTime? meetAt,
+    String? place,
   });
 
   Future<void> setProgress(String chatId, ChatProgress step);

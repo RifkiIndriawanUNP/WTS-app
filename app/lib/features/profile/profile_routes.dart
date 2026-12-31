@@ -1,3 +1,4 @@
+import 'package:wts/shared/widgets/page_tag.dart';
 import 'package:go_router/go_router.dart';
 
 import 'presentation/screens/profile_screen.dart';
@@ -14,9 +15,12 @@ class ProfileRoutes {
 final List<RouteBase> profileRoutes = [
   GoRoute(
     path: ProfileRoutes.user,
-    builder: (context, state) => ProfileScreen(
-      username: state.pathParameters['username'],
-      showBack: true,
+    builder: (context, state) => PageTag(
+      tag: 'user:${state.pathParameters['username']}',
+      child: ProfileScreen(
+        username: state.pathParameters['username'],
+        showBack: true,
+      ),
     ),
   ),
 ];

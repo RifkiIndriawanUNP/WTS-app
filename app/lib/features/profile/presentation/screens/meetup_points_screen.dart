@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/profile_settings_providers.dart';
 import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
 import '../../../../shared/widgets/wts_menu.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+import '../../../../shared/widgets/wts_dialog.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Titik temu favorit untuk COD. Yang pertama = utama.
 class MeetupPointsScreen extends ConsumerWidget {
@@ -18,13 +23,10 @@ class MeetupPointsScreen extends ConsumerWidget {
   ) async {
     final name = TextEditingController(text: point.name);
     final detail = TextEditingController(text: point.detail);
-    final saved = await showDialog<bool>(
+    final saved = await showGlassDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text('Ubah titik temu', style: pjs(18, w: FontWeight.w800)),
+      builder: (ctx) => WtsDialog(
+        title: 'Ubah titik temu',
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -41,13 +43,14 @@ class MeetupPointsScreen extends ConsumerWidget {
           ],
         ),
         actions: [
-          TextButton(
+          WtsDialogButton(
+            label: 'Batal',
+            style: WtsDialogButtonStyle.outlinePrimary,
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
           ),
-          TextButton(
+          WtsDialogButton(
+            label: 'Simpan',
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Simpan'),
           ),
         ],
       ),
@@ -71,6 +74,7 @@ class MeetupPointsScreen extends ConsumerWidget {
     final c = ref.read(profileSettingsProvider.notifier);
 
     return ProfileScaffold(
+      backgroundColor: Colors.white.surfaceTone,
       title: 'Titik temu favorit',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
@@ -80,18 +84,19 @@ class MeetupPointsScreen extends ConsumerWidget {
             child: Text(
               'Titik ramai di kampus yang sering kamu pakai untuk COD. '
               'Muncul paling atas saat mengajukan kesepakatan.',
-              style: pjs(14.5, color: PC.muted, height: 1.45),
+              style: pjs(14.5, color: PC.muted.textTone, height: 1.45),
             ),
           ),
           if (points.isEmpty)
             PCard(
+              borderColor: Color(0xFFDDE3F3).lineTone,
               children: [
                 Padding(
                   padding: const EdgeInsets.all(24),
                   child: Center(
                     child: Text(
                       'Belum ada titik temu',
-                      style: pjs(14, color: PC.muted),
+                      style: pjs(14, color: PC.muted.textTone),
                     ),
                   ),
                 ),
@@ -99,6 +104,7 @@ class MeetupPointsScreen extends ConsumerWidget {
             )
           else
             PCard(
+              borderColor: Color(0xFFDDE3F3).lineTone,
               children: [
                 for (var i = 0; i < points.length; i++)
                   _PointRow(
@@ -142,10 +148,10 @@ class _PointRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 6, 14),
       child: Row(
         children: [
-          const TintIcon(
+          TintIcon(
             icon: Icons.location_on_outlined,
-            color: Color(0xFFE11D48),
-            bg: Color(0xFFFFE8EA),
+            color: Color(0xFFE11D48).textTone,
+            bg: Color(0xFFFFE8EA).surfaceTone,
             size: 48,
             radius: 14,
           ),
@@ -172,7 +178,7 @@ class _PointRow extends StatelessWidget {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE3EBFF),
+                          color: Color(0xFFE3EBFF).surfaceTone,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -180,7 +186,7 @@ class _PointRow extends StatelessWidget {
                           style: pjs(
                             10.5,
                             w: FontWeight.w800,
-                            color: const Color(0xFF2F4FD6),
+                            color: Color(0xFF2F4FD6).textTone,
                             letterSpacing: 0.4,
                           ),
                         ),
@@ -193,7 +199,7 @@ class _PointRow extends StatelessWidget {
                   point.detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: pjs(12.5, color: PC.muted),
+                  style: pjs(12.5, color: PC.muted.textTone),
                 ),
               ],
             ),
@@ -201,9 +207,9 @@ class _PointRow extends StatelessWidget {
           Builder(
             builder: (btnContext) => IconButton(
               tooltip: 'Menu',
-              icon: const WIcon(
+              icon: WIcon(
                 Icons.more_horiz_rounded,
-                color: Color(0xFF94A3B8),
+                color: Color(0xFF94A3B8).textTone,
               ),
               onPressed: () async {
                 final v = await showWtsMenu<String>(

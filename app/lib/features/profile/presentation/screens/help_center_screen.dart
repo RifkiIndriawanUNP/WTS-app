@@ -1,82 +1,45 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/services.dart';
 
-import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/app_ui.dart';
+import '../../../../shared/widgets/wts_back_button.dart';
+import 'contact_admin_screen.dart';
+import 'help_data.dart';
+import 'help_guide_screen.dart';
+import 'package:wts/core/l10n/tr_text.dart';
+
+const Color _kHeaderBlue = Color(0xFF2B50D8);
+const Color _kBorder = Color(0xFFD9DFEF);
 
 class _Topic {
-  const _Topic(this.id, this.label, this.icon, this.color, this.bg);
+  const _Topic(this.guideId, this.label, this.icon, this.color, this.bg, this.border);
 
-  final String id;
+  final String guideId;
   final String label;
   final IconData icon;
   final Color color;
   final Color bg;
-}
-
-class _Faq {
-  const _Faq(this.topic, this.question, this.answer);
-
-  final String topic;
-  final String question;
-  final String answer;
+  final Color border;
 }
 
 const List<_Topic> _topics = [
-  _Topic('mulai', 'Memulai', Icons.person_outline_rounded, PC.primary,
-      Color(0xFFE8F1FF)),
+  _Topic('mulai', 'Panduan singkat', Icons.person_outline_rounded,
+      Color(0xFF2563EB), Color(0xFFF1F4FF), Color(0xFFDCE3FA)),
   _Topic('jual', 'Jual dan beli', Icons.shopping_bag_outlined,
-      Color(0xFF9A3412), Color(0xFFFFF0E0)),
+      Color(0xFFC2410C), Color(0xFFFFF0E6), Color(0xFFF8D9C2)),
   _Topic('cod', 'Kesepakatan dan COD', Icons.location_on_outlined,
-      Color(0xFFD97706), Color(0xFFFFF7D6)),
+      Color(0xFFB45309), Color(0xFFFFF9DB), Color(0xFFF5E9A8)),
   _Topic('aman', 'Keamanan akun', Icons.verified_user_outlined,
-      Color(0xFF059669), Color(0xFFDDFBEC)),
-  _Topic('anonim', 'Postingan dan anonim', Icons.chat_bubble_outline_rounded,
-      Color(0xFF7C3AED), Color(0xFFF5EDFF)),
-  _Topic('verif', 'Verifikasi', Icons.description_outlined, Color(0xFFE11D48),
-      Color(0xFFFFE8EA)),
+      Color(0xFF15803D), Color(0xFFEAFBF1), Color(0xFFC8F0D8)),
+  _Topic('anonim', 'Postingan dan anonim', Icons.visibility_off_outlined,
+      Color(0xFF7C3AED), Color(0xFFF3F1FF), Color(0xFFDDD8FA)),
+  _Topic('verif', 'Verifikasi', Icons.description_outlined,
+      Color(0xFFDC2626), Color(0xFFFFF0F0), Color(0xFFF8D4D4)),
 ];
 
-const List<_Faq> _faqs = [
-  _Faq(
-    'cod',
-    'Bagaimana cara COD yang aman?',
-    'Bertemu di titik ramai di kampus, periksa barang dulu, lalu bayar '
-        'langsung. Jangan membayar sebelum bertemu.',
-  ),
-  _Faq(
-    'verif',
-    'Kenapa akunku belum terverifikasi?',
-    'Verifikasi memakai email kampus dan foto kartu mahasiswa. Pastikan foto '
-        'terbaca jelas. Bila masih tertunda lebih dari 2 hari kerja, hubungi admin.',
-  ),
-  _Faq(
-    'anonim',
-    'Bisakah postingan anonim dilacak?',
-    'Pengguna lain tidak bisa melihat namamu. Identitas penulis tetap '
-        'tersimpan di sistem dan hanya bisa dibuka admin untuk penegakan '
-        'aturan; setiap pembukaan dicatat.',
-  ),
-  _Faq(
-    'mulai',
-    'Bagaimana cara membuat postingan pertama?',
-    'Buka tab Home, ketuk tombol buat postingan, pilih 1–2 tag, tulis isinya, '
-        'lalu kirim.',
-  ),
-  _Faq(
-    'jual',
-    'Bagaimana cara menjual barang?',
-    'Buka tab Market, pilih tambah barang, isi foto, harga, dan titik temu. '
-        'Barang tampil di profilmu pada tab Barang.',
-  ),
-  _Faq(
-    'aman',
-    'Bagaimana jika akunku diretas?',
-    'Segera keluar dari semua perangkat dan hubungi admin lewat tombol '
-        'Hubungi admin di bawah.',
-  ),
-];
-
-/// Pusat bantuan: pencarian, topik, dan pertanyaan umum.
+/// Pusat Bantuan: pencarian, topik populer, pertanyaan umum, hubungi admin.
 class HelpCenterScreen extends StatefulWidget {
   const HelpCenterScreen({super.key});
 
@@ -86,127 +49,358 @@ class HelpCenterScreen extends StatefulWidget {
 
 class _HelpCenterScreenState extends State<HelpCenterScreen> {
   final TextEditingController _query = TextEditingController();
-  String? _topic;
+  final FocusNode _focus = FocusNode();
+  final GlobalKey _fieldKey = GlobalKey();
   int? _open = 0;
+  bool _allFaq = false;
 
   @override
   void dispose() {
     _query.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
-  List<_Faq> get _visible {
+  bool get _searching => _query.text.trim().isNotEmpty;
+
+  List<HelpFaq> get _results {
     final q = _query.text.trim().toLowerCase();
     return [
-      for (final f in _faqs)
-        if ((_topic == null || f.topic == _topic) &&
-            (q.isEmpty ||
-                f.question.toLowerCase().contains(q) ||
-                f.answer.toLowerCase().contains(q)))
+      for (final f in allHelpFaqs())
+        if (f.question.toLowerCase().contains(q) ||
+            f.answer.toLowerCase().contains(q))
           f,
     ];
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final faqs = _visible;
-    return ProfileScaffold(
-      title: 'Pusat bantuan',
-      bottom: PillButton(
-        label: 'Hubungi admin',
-        icon: Icons.chat_bubble_outline_rounded,
-        color: const Color(0xFF2B5BF6),
-        onTap: () => showSnack(
-          context,
-          'Chat dengan admin belum tersedia di versi preview',
-        ),
+  void _openGuide(String id) {
+    final g = kHelpGuides.firstWhere((g) => g.id == id);
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => HelpGuideScreen(guide: g)),
+    );
+  }
+
+  Widget _searchField({required bool inHeader}) {
+    return Container(
+      key: _fieldKey,
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: Colors.white.surfaceTone,
+        borderRadius: BorderRadius.circular(100),
+        border: inHeader ? null : Border.all(color: Color(0xFFE9EDF7).lineTone),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      child: Row(
         children: [
-          Container(
-            height: 54,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF2563EB).withValues(alpha: 0.06),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                const WIcon(Icons.search_rounded, color: Color(0xFF94A3B8)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _query,
-                    onChanged: (_) => setState(() => _open = null),
-                    style: pjs(15, w: FontWeight.w600),
-                    decoration: InputDecoration(
-                      hintText: 'Cari bantuan...',
-                      hintStyle: pjs(15, color: const Color(0xFF94A3B8)),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      isCollapsed: true,
-                    ),
-                  ),
-                ),
-              ],
+          WIcon(Icons.search_rounded, size: 24, color: Color(0xFF475569).textTone),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: _query,
+              focusNode: _focus,
+              onChanged: (_) => setState(() => _open = null),
+              textInputAction: TextInputAction.search,
+              style: pjs(16, w: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: 'Cari bantuan, topik, atau FAQ...',
+                hintStyle: pjs(15, color: Color(0xFF94A3B8).textTone),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                isCollapsed: true,
+              ),
             ),
           ),
-          const SectionLabel('Topik'),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 1.02,
-            children: [
-              for (final t in _topics)
-                _TopicTile(
-                  topic: t,
-                  selected: _topic == t.id,
-                  onTap: () => setState(() {
-                    _topic = _topic == t.id ? null : t.id;
-                    _open = null;
-                  }),
-                ),
-            ],
-          ),
-          const SectionLabel('Pertanyaan umum'),
-          if (faqs.isEmpty)
-            PCard(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Center(
-                    child: Text(
-                      'Tidak ada hasil',
-                      style: pjs(14, color: PC.muted),
-                    ),
-                  ),
-                ),
-              ],
+          if (_searching)
+            GestureDetector(
+              onTap: () => setState(() {
+                _query.clear();
+                _open = 0;
+              }),
+              child: Icon(
+                Icons.cancel_outlined,
+                size: 26,
+                color: Color(0xFF334155).textTone,
+              ),
             )
           else
-            PCard(
-              radius: 22,
+            WIcon(Icons.tune_rounded, size: 22, color: Color(0xFF64748B).textTone),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _searching ? _buildResults(context) : _buildHome(context);
+  }
+
+  Widget _buildResults(BuildContext context) {
+    final res = _results;
+    return Scaffold(
+      backgroundColor: Colors.white.surfaceTone,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: [
+            Row(
               children: [
-                for (var i = 0; i < faqs.length; i++)
-                  _FaqRow(
-                    faq: faqs[i],
-                    open: _open == i,
-                    onTap: () => setState(() => _open = _open == i ? null : i),
-                  ),
+                const WtsBackButton(),
+                const SizedBox(width: 10),
+                Expanded(child: _searchField(inHeader: false)),
               ],
             ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(child: Text('Hasil', style: pjs(24, w: FontWeight.w800))),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Color(0xFFE2E8FF).surfaceTone,
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: Text(
+                    '${res.length} Ditemukan',
+                    style: pjs(14, w: FontWeight.w600, color: PC.primary.textTone),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (res.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 40),
+                child: Center(
+                  child: Text(
+                    'Tidak ada hasil untuk "${_query.text.trim()}"',
+                    style: pjs(14.5, color: PC.muted.textTone),
+                  ),
+                ),
+              )
+            else
+              HelpFaqCard(
+                faqs: res,
+                openIndex: _open ?? 0,
+                query: _query.text,
+                onToggle: (i) => setState(
+                  () => _open = (_open ?? 0) == i ? -1 : i,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHome(BuildContext context) {
+    final faqs = _allFaq ? allHelpFaqs() : kHelpFaqs.take(3).toList();
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: Colors.white.surfaceTone,
+        body: ListView(
+          padding: EdgeInsets.zero,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: [
+            Stack(
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: 30,
+                  child: Container(color: _kHeaderBlue.surfaceTone),
+                ),
+                SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            const WtsBackButton(),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Pusat Bantuan',
+                              style: pjs(
+                                22,
+                                w: FontWeight.w800,
+                                color: Colors.white.textTone,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        _searchField(inHeader: true),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 22,
+                        color: PC.primary.textTone,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Topik populer',
+                          style: pjs(19, w: FontWeight.w800),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => _openGuide('mulai'),
+                        child: Text(
+                          'Lihat semua',
+                          style: pjs(14.5, w: FontWeight.w600, color: PC.primary.textTone),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  GridView.count(
+                    crossAxisCount: 3,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 1.08,
+                    children: [
+                      for (final t in _topics)
+                        _TopicTile(topic: t, onTap: () => _openGuide(t.guideId)),
+                    ],
+                  ),
+                  const SizedBox(height: 26),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.help_outline_rounded,
+                        size: 22,
+                        color: Color(0xFF475569).textTone,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Pertanyaan umum',
+                          style: pjs(19, w: FontWeight.w800),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => setState(() {
+                          _allFaq = !_allFaq;
+                          _open = 0;
+                        }),
+                        child: Text(
+                          _allFaq ? 'Ringkas' : 'Semua FAQ',
+                          style: pjs(14.5, w: FontWeight.w600, color: PC.primary.textTone),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  HelpFaqCard(
+                    faqs: faqs,
+                    openIndex: _open,
+                    onToggle: (i) =>
+                        setState(() => _open = _open == i ? null : i),
+                  ),
+                  const SizedBox(height: 22),
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.white.surfaceTone,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: _kBorder.lineTone),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Butuh bantuan lebih lanjut?',
+                          style: pjs(18, w: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            const _Avatars(),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                'Admin WTS · balasan dalam 1 hari kerja',
+                                style: pjs(14, color: PC.muted.textTone, height: 1.4),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 16),
+                        PillButton(
+                          label: 'Hubungi admin',
+                          icon: Icons.chevron_right_rounded,
+                          height: 54,
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const ContactAdminScreen(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Avatars extends StatelessWidget {
+  const _Avatars();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget dot(String t, Color c, double left) => Positioned(
+      left: left,
+      child: Container(
+        width: 52,
+        height: 52,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: c.surfaceTone,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.lineTone, width: 2),
+        ),
+        child: Text(
+          t,
+          style: pjs(14, w: FontWeight.w800, color: Colors.white.textTone),
+        ),
+      ),
+    );
+    return SizedBox(
+      width: 52 + 28 * 2,
+      height: 52,
+      child: Stack(
+        children: [
+          dot('AD', const Color(0xFF0F766E), 0),
+          dot('MO', const Color(0xFF7C3AED), 28),
+          dot('WT', const Color(0xFFE11D48), 56),
         ],
       ),
     );
@@ -214,110 +408,44 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
 }
 
 class _TopicTile extends StatelessWidget {
-  const _TopicTile({
-    required this.topic,
-    required this.selected,
-    required this.onTap,
-  });
+  const _TopicTile({required this.topic, required this.onTap});
 
   final _Topic topic;
-  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      selected: selected,
       label: topic.label,
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: selected ? PC.primary : Colors.transparent,
-                width: 1.6,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TintIcon(
-                  icon: topic.icon,
-                  color: topic.color,
-                  bg: topic.bg,
-                  size: 40,
-                  iconSize: 20,
-                  radius: 12,
-                ),
-                const Spacer(),
-                Text(
-                  topic.label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: pjs(13, w: FontWeight.w800, height: 1.25),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FaqRow extends StatelessWidget {
-  const _FaqRow({required this.faq, required this.open, required this.onTap});
-
-  final _Faq faq;
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      expanded: open,
-      label: faq.question,
-      child: InkWell(
+      child: GestureDetector(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 12, 8, 10),
+          decoration: BoxDecoration(
+            color: topic.bg.surfaceTone,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: topic.border.lineTone),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      faq.question,
-                      style: pjs(15, w: FontWeight.w800, height: 1.3),
-                    ),
-                  ),
-                  WIcon(
-                    open
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    color: const Color(0xFF475569),
-                  ),
-                ],
-              ),
-              if (open) ...[
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Text(
-                    faq.answer,
-                    style: pjs(14, color: PC.muted, height: 1.5),
-                  ),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Colors.white.surfaceTone,
+                  shape: BoxShape.circle,
                 ),
-              ],
+                child: Icon(topic.icon, size: 19, color: topic.color.textTone),
+              ),
+              const Spacer(),
+              Text(
+                topic.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: pjs(13.5, w: FontWeight.w700, height: 1.25),
+              ),
             ],
           ),
         ),

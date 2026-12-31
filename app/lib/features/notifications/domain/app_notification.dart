@@ -92,4 +92,11 @@ abstract class NotificationRepository {
 
   /// Dipanggil setelah tombol aksi ditekan: tandai dibaca dan hapus tombol.
   Future<void> resolve(String id);
+
+  /// Preferensi push dari server: kunci `chat`, `cod`, `post` (true/false).
+  /// Kunci yang belum pernah disimpan tidak muncul (artinya aktif).
+  Future<Map<String, bool>> loadPrefs();
+
+  /// Simpan preferensi push (digabung dengan kunci lain yang sudah ada).
+  Future<void> savePrefs(Map<String, bool> prefs);
 }

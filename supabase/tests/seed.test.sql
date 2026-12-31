@@ -20,7 +20,7 @@ select is((select count(*)::int from public.prodi where name = 'Teknik Mesin'), 
 
 -- H8: semua aksi punya konfigurasi rate limit (tanpa konfigurasi = tanpa pembatasan)
 select is_empty($$
-  select a from unnest(array['post','comment','message','report','dm_new','market_chat_new','offer','product','meetup']) a
+  select a from unnest(array['post','comment','message','report','dm_new','market_chat_new','offer','product','meetup','admin_message']) a
    where not exists (select 1 from public.app_config
                       where key = 'rate_limits' and jsonb_exists(value, a)
                         and (value -> a ->> 'max') is not null and (value -> a ->> 'window') is not null)

@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/format.dart';
@@ -6,6 +7,7 @@ import '../../../../shared/widgets/app_ui.dart';
 import '../../domain/report.dart';
 import '../../domain/report_case.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 IconData reportTargetIcon(ReportTarget t) => switch (t) {
   ReportTarget.post => Icons.article_outlined,
@@ -32,23 +34,25 @@ class ReportBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(100),
+        color: color,
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            WIcon(icon, size: 12, color: color),
+            WIcon(icon, size: 11.5, color: Colors.white),
             const SizedBox(width: 4),
           ],
           Text(
             label,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              height: 1.15,
             ),
           ),
         ],
@@ -126,7 +130,7 @@ class ReportCaseCard extends StatelessWidget {
                       Text(
                         Fmt.ago(item.lastReportedAt),
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: muted,
+                          color: muted.textTone,
                         ),
                       ),
                     ],
@@ -143,7 +147,7 @@ class ReportCaseCard extends StatelessWidget {
                     Text(
                       author,
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: muted,
+                        color: muted.textTone,
                       ),
                     ),
                   ],
@@ -154,16 +158,16 @@ class ReportCaseCard extends StatelessWidget {
                     children: [
                       ReportBadge(
                         '${item.reportCount} laporan',
-                        color: AppColors.navy,
+                        color: AppColors.navy.textTone,
                         icon: Icons.flag_outlined,
                       ),
                       ReportBadge(item.topReason.label),
                       if (!item.status.isHandled && item.isSevere)
                         const ReportBadge('Prioritas', color: AppColors.error),
                       if (item.autoHidden)
-                        const ReportBadge(
+                        ReportBadge(
                           'Disembunyikan otomatis',
-                          color: Color(0xFFD97706),
+                          color: Color(0xFFD97706).textTone,
                           icon: Icons.visibility_off_outlined,
                         ),
                       if (item.status.isHandled) reportStatusBadge(item.status),

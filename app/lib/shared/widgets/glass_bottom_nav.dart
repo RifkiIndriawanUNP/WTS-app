@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import 'glass_container.dart';
 import 'app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 class GlassNavItem {
   const GlassNavItem({required this.icon, required this.label});
@@ -103,7 +105,7 @@ class _NavButton extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: fg,
+                        color: fg.textTone,
                         fontWeight: FontWeight.w700,
                       ),
                     ),

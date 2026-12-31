@@ -1,7 +1,12 @@
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/wts_header.dart';
+import 'package:wts/core/router/nav_collapse.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
 import 'dart:io';
 
+import 'package:wts/shared/widgets/liquid_glass.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -9,6 +14,8 @@ import '../../core/theme/app_type.dart';
 import 'app_icons.dart';
 import 'avatar_style.dart';
 import 'press_scale.dart';
+import 'glass_sheet.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Kit UI bersama (warna, gaya teks, kartu, tombol, saklar) untuk layar bergaya
 /// baru: profil, pengaturan, moderasi. Ukuran teks & tombol mengikuti
@@ -39,7 +46,7 @@ TextStyle pjs(
   final base = TextStyle(
     fontSize: AppType.scale(size),
     fontWeight: w,
-    color: color,
+    color: color.textTone,
     height: height ?? AppType.bodyHeight,
     letterSpacing: letterSpacing,
   );
@@ -52,7 +59,7 @@ TextStyle pjs(
 void showSnack(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(glassSnackBar(message));
 }
 
 /// Tombol bulat putih (kembali, cari, bagikan, pengaturan).
@@ -84,27 +91,25 @@ class CircleIconButton extends StatelessWidget {
       child: Tooltip(
         message: tooltip ?? '',
         child: PressScale(
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: fill ?? Colors.white,
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x1A0F172A),
-                  blurRadius: 14,
-                  offset: Offset(0, 4),
+          child: LiquidGlass(
+            visible: isWhiteFill(fill),
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isWhiteFill(fill) ? null : fill,
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Center(
+                    child: WIcon(icon, size: iconSize, color: PC.ink.textTone),
+                  ),
                 ),
-              ],
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onTap,
-                child: Center(child: WIcon(icon, size: iconSize, color: PC.ink)),
               ),
             ),
           ),
@@ -124,8 +129,10 @@ class ProfileScaffold extends StatelessWidget {
     this.headerColor,
     this.centerTitle = false,
     this.bottom,
+    this.backgroundColor,
   });
 
+  final Color? backgroundColor;
   final String title;
   final Widget body;
   final Widget? trailing;
@@ -142,7 +149,7 @@ class ProfileScaffold extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: centerTitle ? TextAlign.center : TextAlign.start,
-      style: pjs(22, w: FontWeight.w800),
+      style: pjs(kWtsTitleSize, w: FontWeight.w800),
     );
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -151,7 +158,7 @@ class ProfileScaffold extends StatelessWidget {
         statusBarBrightness: Brightness.light,
       ),
       child: Scaffold(
-        backgroundColor: PC.bg,
+        backgroundColor: backgroundColor ?? PC.bg.surfaceTone,
         body: Column(
           children: [
             Container(
@@ -159,27 +166,22 @@ class ProfileScaffold extends StatelessWidget {
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                  padding: kWtsHeaderPadding,
                   child: Row(
                     children: [
-                      CircleIconButton(
-                        icon: Icons.arrow_back_ios_new_rounded,
-                        iconSize: 17,
-                        tooltip: 'Kembali',
-                        onTap: () => Navigator.of(context).maybePop(),
-                      ),
+                      const WtsBackButton(),
                       const SizedBox(width: 12),
                       Expanded(child: titleWidget),
                       if (trailing != null)
                         trailing!
                       else if (centerTitle)
-                        const SizedBox(width: AppType.iconButton),
+                        const SizedBox(width: kWtsBackButtonSize),
                     ],
                   ),
                 ),
               ),
             ),
-            Expanded(child: body),
+            Expanded(child: NavCollapseOnScroll(child: body)),
             if (bottom != null)
               SafeArea(
                 top: false,
@@ -207,7 +209,7 @@ class SectionLabel extends StatelessWidget {
     final style = pjs(
       12.5,
       w: FontWeight.w700,
-      color: PC.label,
+      color: PC.label.textTone,
       letterSpacing: 0.4,
     );
     return Padding(
@@ -216,7 +218,7 @@ class SectionLabel extends StatelessWidget {
         children: [
           Expanded(child: Text(text.toUpperCase(), style: style)),
           if (trailing != null)
-            Text(trailing!, style: pjs(13, color: PC.label)),
+            Text(trailing!, style: pjs(13, color: PC.label.textTone)),
         ],
       ),
     );
@@ -230,8 +232,11 @@ class PCard extends StatelessWidget {
     required this.children,
     this.radius = 20,
     this.divided = true,
+    this.borderColor = const Color(0xFFDDE3F3),
   });
 
+  /// Bila diisi, kartu diberi garis tepi tipis (tanpa bayangan).
+  final Color? borderColor;
   final List<Widget> children;
   final double radius;
   final bool divided;
@@ -241,23 +246,19 @@ class PCard extends StatelessWidget {
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (divided && i > 0) {
-        rows.add(const Divider(height: 1, thickness: 1, color: PC.line));
+        rows.add(Divider(height: 1, thickness: 1, color: PC.line.lineTone));
       }
       rows.add(children[i]);
     }
     return DecoratedBox(
+      // Di depan, agar garis tepi tidak tertutup Material putih.
+      position: DecorationPosition.foreground,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2563EB).withValues(alpha: 0.06),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: borderColor == null ? null : Border.all(color: borderColor!.lineTone),
       ),
       child: Material(
-        color: Colors.white,
+        color: Colors.white.surfaceTone,
         borderRadius: BorderRadius.circular(radius),
         clipBehavior: Clip.antiAlias,
         child: Column(children: rows),
@@ -347,12 +348,19 @@ class PTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: pjs(15.5, w: FontWeight.w700, height: AppType.titleHeight)),
+                  Text(
+                    title,
+                    style: pjs(
+                      15.5,
+                      w: FontWeight.w700,
+                      height: AppType.titleHeight,
+                    ),
+                  ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      style: pjs(12.5, color: PC.muted, height: 1.3),
+                      style: pjs(12.5, color: PC.muted.textTone, height: 1.3),
                     ),
                   ],
                 ],
@@ -386,14 +394,14 @@ class PSwitch extends StatelessWidget {
           padding: const EdgeInsets.all(3),
           alignment: value ? Alignment.centerRight : Alignment.centerLeft,
           decoration: BoxDecoration(
-            color: value ? PC.primary : PC.trackOff,
+            color: value ? PC.primary.surfaceTone : PC.trackOff.surfaceTone,
             borderRadius: BorderRadius.circular(100),
           ),
           child: Container(
             width: 24,
             height: 24,
-            decoration: const BoxDecoration(
-              color: Colors.white,
+            decoration: BoxDecoration(
+              color: Colors.white.surfaceTone,
               shape: BoxShape.circle,
             ),
           ),
@@ -414,7 +422,7 @@ class InfoBanner extends StatelessWidget {
       InfoBanner(
         key: key,
         icon: icon,
-        child: Text(text, style: pjs(13, color: PC.bannerText, height: 1.4)),
+        child: Text(text, style: pjs(13, color: PC.bannerText.textTone, height: 1.4)),
       );
 
   @override
@@ -422,14 +430,18 @@ class InfoBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: PC.banner,
+        color: PC.banner.surfaceTone,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFDCE6FB)),
+        border: Border.all(color: Color(0xFFDCE6FB).lineTone),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WIcon(icon ?? Icons.info_outline_rounded, size: 20, color: PC.primary),
+          WIcon(
+            icon ?? Icons.info_outline_rounded,
+            size: 20,
+            color: PC.primary.textTone,
+          ),
           const SizedBox(width: 10),
           Expanded(child: child),
         ],
@@ -438,7 +450,7 @@ class InfoBanner extends StatelessWidget {
   }
 }
 
-/// Pil kecil berwarna (status, "UTAMA", dst.).
+/// Label kecil berwarna (status, "Admin", "Moderator", dst.) bergaya tag postingan.
 class StatusPill extends StatelessWidget {
   const StatusPill({
     super.key,
@@ -446,7 +458,7 @@ class StatusPill extends StatelessWidget {
     required this.fg,
     required this.bg,
     this.icon,
-    this.size = 12,
+    this.size = 10.5,
     this.border,
   });
 
@@ -460,20 +472,23 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(6),
         border: border == null ? null : Border.all(color: border!),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            WIcon(icon, size: size + 3, color: fg),
-            const SizedBox(width: 5),
+            WIcon(icon, size: size + 1, color: fg),
+            const SizedBox(width: 4),
           ],
-          Text(label, style: pjs(size, w: FontWeight.w700, color: fg)),
+          Text(
+            label,
+            style: pjs(size, w: FontWeight.w600, color: fg, height: 1.15),
+          ),
         ],
       ),
     );
@@ -508,20 +523,9 @@ class PillButton extends StatelessWidget {
       button: true,
       label: label,
       child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(100),
-          boxShadow: shadow && !outlined
-              ? [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.30),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ]
-              : null,
-        ),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(100)),
         child: Material(
-          color: outlined ? Colors.white : color,
+          color: outlined ? Colors.white.surfaceTone : color,
           shape: outlined
               ? StadiumBorder(side: BorderSide(color: color, width: 1.3))
               : const StadiumBorder(),
@@ -538,7 +542,10 @@ class PillButton extends StatelessWidget {
                     WIcon(icon, size: 22, color: fg),
                     const SizedBox(width: 8),
                   ],
-                  Text(label, style: pjs(15.5, w: FontWeight.w700, color: fg)),
+                  Text(
+                    label,
+                    style: pjs(15.5, w: FontWeight.w700, color: fg),
+                  ),
                 ],
               ),
             ),
@@ -598,7 +605,7 @@ class ProfileAvatar extends StatelessWidget {
   Widget _initials() => Center(
     child: Text(
       initials,
-      style: pjs(size * 0.32, w: FontWeight.w800, color: Colors.white),
+      style: pjs(size * 0.32, w: FontWeight.w800, color: Colors.white.textTone),
     ),
   );
 
@@ -611,17 +618,7 @@ class ProfileAvatar extends StatelessWidget {
         width: size,
         height: size,
         padding: EdgeInsets.all(ring),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.10),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        decoration: BoxDecoration(color: Colors.white.surfaceTone, shape: BoxShape.circle),
         child: Container(
           width: inner,
           height: inner,
@@ -655,8 +652,8 @@ class UnderlineTabs<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFE3E9F2))),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFE3E9F2).lineTone)),
       ),
       padding: padding,
       child: Row(
@@ -675,7 +672,7 @@ class UnderlineTabs<T> extends StatelessWidget {
                     decoration: BoxDecoration(
                       border: Border(
                         bottom: BorderSide(
-                          color: t == current ? PC.primary : Colors.transparent,
+                          color: t == current ? PC.primary.lineTone : Colors.transparent,
                           width: 2.5,
                         ),
                       ),
@@ -685,7 +682,7 @@ class UnderlineTabs<T> extends StatelessWidget {
                       style: pjs(
                         16,
                         w: t == current ? FontWeight.w800 : FontWeight.w600,
-                        color: t == current ? PC.ink : const Color(0xFF64748B),
+                        color: t == current ? PC.ink.textTone : Color(0xFF64748B).textTone,
                       ),
                     ),
                   ),
@@ -707,6 +704,7 @@ class ProfileNotice extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.mascot,
   });
 
   final IconData icon;
@@ -715,13 +713,27 @@ class ProfileNotice extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Path aset maskot; bila diisi, menggantikan ikon.
+  final String? mascot;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 28),
       child: Column(
         children: [
-          WIcon(icon, size: 44, color: const Color(0xFF94A3B8)),
+          if (mascot != null)
+            Image.asset(
+              mascot!,
+              width: 190,
+              fit: BoxFit.contain,
+              errorBuilder: (_, error, _) {
+                debugPrint('Maskot gagal dimuat: $mascot ($error)');
+                return const SizedBox.shrink();
+              },
+            )
+          else
+            WIcon(icon, size: 44, color: Color(0xFF94A3B8).textTone),
           const SizedBox(height: 12),
           Text(
             title,
@@ -732,7 +744,7 @@ class ProfileNotice extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: pjs(13.5, color: PC.muted, height: 1.4),
+            style: pjs(13.5, color: PC.muted.textTone, height: 1.4),
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 16),
@@ -768,15 +780,15 @@ class PChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : PC.ink;
+    final fg = (selected ? Colors.white : PC.ink).textTone;
     return Semantics(
       button: true,
       selected: selected,
       label: label,
       child: Material(
-        color: selected ? PC.ink : Colors.white,
+        color: selected ? PC.ink.surfaceTone : Colors.white.surfaceTone,
         shape: StadiumBorder(
-          side: BorderSide(color: selected ? PC.ink : const Color(0xFFCBD5E1)),
+          side: BorderSide(color: selected ? PC.ink.lineTone : Color(0xFFCBD5E1).lineTone),
         ),
         child: InkWell(
           customBorder: const StadiumBorder(),

@@ -12,7 +12,6 @@ abstract final class FeatureIcons {
   static const store = WtsIcon.named('store-blue-24', scale: 0.86, dy: 0.021);
   static const chat = WtsIcon.named('message-circle-blue-24', scale: 0.86);
   static const bell = WtsIcon.named('bell-gray-20-64748b', scale: 0.9);
-  static const user = WtsIcon.named('user-dark-25-334155', scale: 1.02, dy: -0.07);
   static const settings = WtsIcon.named('settings-black-24-sw2', scale: 0.86);
   static const search = WtsIcon.named('search-dark-24');
   static const filter = WtsIcon.named('funnel', scale: 0.82);

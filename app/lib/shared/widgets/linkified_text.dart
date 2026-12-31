@@ -1,9 +1,11 @@
+import 'package:wts/core/theme/dark_palette.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/links.dart';
 import 'link_launcher.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Teks yang tautan http/https-nya bisa diketuk (dengan konfirmasi dulu).
 class LinkifiedText extends StatefulWidget {
@@ -13,7 +15,10 @@ class LinkifiedText extends StatefulWidget {
     this.style,
     this.maxLines,
     this.overflow,
+    this.linkColor = AppColors.brandBlue,
   });
+
+  final Color linkColor;
 
   final String text;
   final TextStyle? style;
@@ -67,7 +72,7 @@ class _LinkifiedTextState extends State<LinkifiedText> {
   @override
   Widget build(BuildContext context) {
     final linkStyle = widget.style?.copyWith(
-      color: AppColors.brandBlue,
+      color: widget.linkColor.textTone,
       decoration: TextDecoration.underline,
       fontWeight: FontWeight.w600,
     );

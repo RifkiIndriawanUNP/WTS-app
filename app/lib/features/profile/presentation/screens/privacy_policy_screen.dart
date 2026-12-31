@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 class _Section {
   const _Section(this.title, this.items);
@@ -61,19 +63,21 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
   @override
   Widget build(BuildContext context) {
     return ProfileScaffold(
+      backgroundColor: Colors.white.surfaceTone,
       title: 'Kebijakan Privasi',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
         children: [
           const SectionLabel('Ringkasan singkat'),
           PCard(
+            borderColor: Color(0xFFDDE3F3).lineTone,
             radius: 26,
             divided: false,
-            children: const [
+            children: [
               _SummaryRow(
                 icon: Icons.verified_user_outlined,
-                color: Color(0xFF059669),
-                bg: Color(0xFFE5F8EE),
+                color: Color(0xFF059669).textTone,
+                bg: Color(0xFFE5F8EE).surfaceTone,
                 text:
                     'Kami hanya meminta data yang perlu untuk memastikan kamu '
                     'mahasiswa dan transaksi berjalan aman.',
@@ -81,14 +85,14 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
               _SummaryRow(
                 icon: Icons.visibility_outlined,
                 color: Color(0xFF9333EA),
-                bg: Color(0xFFF5EDFF),
+                bg: Color(0xFFF5EDFF).surfaceTone,
                 text:
                     'Postingan anonim tidak menampilkan namamu ke pengguna lain.',
               ),
               _SummaryRow(
                 icon: Icons.lock_person_outlined,
-                color: PC.primary,
-                bg: Color(0xFFE8F1FF),
+                color: PC.primary.textTone,
+                bg: Color(0xFFE8F1FF).surfaceTone,
                 text:
                     'Kami tidak menjual datamu, dan alamat rumahmu tidak '
                     'pernah disimpan atau ditampilkan.',
@@ -97,6 +101,7 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
           ),
           const SectionLabel('Isi kebijakan'),
           PCard(
+            borderColor: Color(0xFFDDE3F3).lineTone,
             radius: 22,
             children: [
               for (var i = 0; i < _sections.length; i++)
@@ -187,13 +192,13 @@ class _PolicyRow extends StatelessWidget {
                     width: 28,
                     height: 28,
                     alignment: Alignment.center,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFE0EBFF),
+                    decoration: BoxDecoration(
+                      color: Color(0xFFE0EBFF).surfaceTone,
                       shape: BoxShape.circle,
                     ),
                     child: Text(
                       '$number',
-                      style: pjs(12.5, w: FontWeight.w800, color: PC.primary),
+                      style: pjs(12.5, w: FontWeight.w800, color: PC.primary.textTone),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -207,7 +212,7 @@ class _PolicyRow extends StatelessWidget {
                     open
                         ? Icons.keyboard_arrow_up_rounded
                         : Icons.keyboard_arrow_down_rounded,
-                    color: const Color(0xFF475569),
+                    color: Color(0xFF475569).textTone,
                   ),
                 ],
               ),
@@ -223,22 +228,22 @@ class _PolicyRow extends StatelessWidget {
                           width: 6,
                           height: 6,
                           margin: const EdgeInsets.only(top: 8, right: 12),
-                          decoration: const BoxDecoration(
-                            color: PC.primary,
+                          decoration: BoxDecoration(
+                            color: PC.primary.surfaceTone,
                             shape: BoxShape.circle,
                           ),
                         ),
                         Expanded(
                           child: Text.rich(
                             TextSpan(
-                              style: pjs(14, color: PC.muted, height: 1.5),
+                              style: pjs(14, color: PC.muted.textTone, height: 1.5),
                               children: [
                                 TextSpan(
                                   text: '$label: ',
                                   style: pjs(
                                     14,
                                     w: FontWeight.w800,
-                                    color: PC.ink,
+                                    color: PC.ink.textTone,
                                     height: 1.5,
                                   ),
                                 ),

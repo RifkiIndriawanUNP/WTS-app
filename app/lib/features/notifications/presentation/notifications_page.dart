@@ -1,4 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/wts_header.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/features/chat/presentation/chat_ui.dart' show ChatThemed;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,10 +13,11 @@ import 'package:wts/features/notifications/presentation/notification_providers.d
 import 'package:wts/features/notifications/presentation/notification_style.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
 import 'package:wts/core/router/nav_collapse.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Ganti sesuai lokasi aset maskot di proyekmu (harus didaftarkan di pubspec).
 /// Jika file tidak ditemukan, otomatis tampil logo WTS sebagai pengganti.
-const kNotifEmptyIllustration = 'assets/images/notif_empty.png';
+const kNotifEmptyIllustration = EmptyMascots.notif;
 
 /// Buka tujuan notifikasi: postingan (layar Home), kasus moderasi, chat, atau
 /// barang Market. Dipakai halaman Notifikasi dan pintasan lain.
@@ -89,38 +92,40 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
 
     return ChatThemed(
       child: Scaffold(
-      backgroundColor: Colors.white,
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFEEF4FF), Colors.white],
-            stops: [0, .2],
+        backgroundColor: Colors.white.surfaceTone,
+        body: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFEEF4FF).surfaceTone, Colors.white.surfaceTone],
+              stops: [0, .2],
+            ),
           ),
-        ),
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              _Header(onSettings: () => context.push('/notifications/settings')),
-              _TabBar(
-                tabs: tabs,
-                selected: current,
-                onSelect: (t) => _selectTab(t, tabs),
-                pageController: _pageController,
-              ),
-              Expanded(
-                child: PageView(
-                  controller: _pageController,
-                  onPageChanged: (i) => setState(() => _tab = tabs[i]),
-                  children: [for (final tab in tabs) _pageFor(async, tab)],
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                _Header(
+                  onSettings: () => context.push('/notifications/settings'),
                 ),
-              ),
-            ],
+                _TabBar(
+                  tabs: tabs,
+                  selected: current,
+                  onSelect: (t) => _selectTab(t, tabs),
+                  pageController: _pageController,
+                ),
+                Expanded(
+                  child: PageView(
+                    controller: _pageController,
+                    onPageChanged: (i) => setState(() => _tab = tabs[i]),
+                    children: [for (final tab in tabs) _pageFor(async, tab)],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -132,14 +137,11 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         itemCount: 5,
         separatorBuilder: (context, i) => const SizedBox(height: 12),
-        itemBuilder: (context, i) =>
-            const SkeletonBox(height: 84, radius: 16),
+        itemBuilder: (context, i) => const SkeletonBox(height: 84, radius: 16),
       ),
       error: (e, _) => Padding(
         padding: EdgeInsets.only(bottom: navSpace(context)),
-        child: ErrorState(
-          onRetry: () => ref.invalidate(notificationsProvider),
-        ),
+        child: ErrorState(onRetry: () => ref.invalidate(notificationsProvider)),
       ),
       data: (all) {
         final list = all.where(tab.matches).toList();
@@ -200,40 +202,16 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 14, 16, 14),
+      padding: kWtsHeaderPadding,
       child: Row(
         children: [
-          const Expanded(
-            child: Text(
-              'Notifikasi',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: NotifColors.navy,
-                height: 1.2,
-              ),
-            ),
+          Expanded(
+            child: Text('Notifikasi', style: wtsTitleStyle(NotifColors.navy)),
           ),
-          Material(
-            color: Colors.white,
-            shape: const CircleBorder(),
-            elevation: 6,
-            shadowColor: const Color(0x331F3FA0),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onSettings,
-              child: const SizedBox(
-                width: 52,
-                height: 52,
-                child: Center(
-                  child: NotifSvg(
-                    'settings-black-24-sw2',
-                    size: 26,
-                    color: NotifColors.navy,
-                  ),
-                ),
-              ),
-            ),
+          WtsHeaderButton(
+            icon: Icons.settings_outlined,
+            label: 'Pengaturan',
+            onTap: onSettings,
           ),
         ],
       ),
@@ -312,8 +290,8 @@ class _TabBarState extends ConsumerState<_TabBar> {
     ];
 
     return Container(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: NotifColors.divider)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: NotifColors.divider.lineTone)),
       ),
       padding: const EdgeInsets.only(left: 4),
       child: SingleChildScrollView(
@@ -341,7 +319,8 @@ class _TabBarState extends ConsumerState<_TabBar> {
                   animation: widget.pageController,
                   builder: (context, _) {
                     final c = widget.pageController;
-                    final page = (c.hasClients &&
+                    final page =
+                        (c.hasClients &&
                             c.position.haveDimensions &&
                             c.page != null)
                         ? c.page!
@@ -355,9 +334,9 @@ class _TabBarState extends ConsumerState<_TabBar> {
                           width: r.width,
                           bottom: 0,
                           height: 2.5,
-                          child: const DecoratedBox(
+                          child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: NotifColors.blue,
+                              color: NotifColors.blue.surfaceTone,
                               borderRadius: BorderRadius.vertical(
                                 top: Radius.circular(2),
                               ),
@@ -408,7 +387,9 @@ class _TabItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? NotifColors.navy : const Color(0xFF5B6478),
+                color:
+                    (selected ? NotifColors.navy : Color(0xFF5B6478).textTone)
+                        .textTone,
               ),
               child: Text(label),
             ),
@@ -427,9 +408,11 @@ class _TabItem extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: selected
-                              ? NotifColors.blue
-                              : NotifColors.blueSoft,
+                          color:
+                              (selected
+                                      ? NotifColors.blue
+                                      : NotifColors.blueSoft)
+                                  .surfaceTone,
                           borderRadius: BorderRadius.circular(11),
                         ),
                         child: AnimatedDefaultTextStyle(
@@ -437,7 +420,11 @@ class _TabItem extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: selected ? Colors.white : NotifColors.blue,
+                            color:
+                                (selected
+                                        ? Colors.white.textTone
+                                        : NotifColors.blue)
+                                    .textTone,
                           ),
                           child: Text('$count'),
                         ),
@@ -463,14 +450,14 @@ class _GroupLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: NotifColors.groupBg,
+      color: NotifColors.groupBg.surfaceTone,
       padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: NotifColors.body,
+          color: NotifColors.body.textTone,
         ),
       ),
     );
@@ -534,12 +521,14 @@ class _NotificationRow extends StatelessWidget {
     final n = notification;
     final (icon, tone) = _visual(n.type);
     return Material(
-      color: Colors.white,
+      color: Colors.white.surfaceTone,
       child: InkWell(
         onTap: onTap,
         child: Container(
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: NotifColors.divider)),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: NotifColors.divider.lineTone),
+            ),
           ),
           padding: const EdgeInsets.fromLTRB(16, 16, 22, 16),
           child: Row(
@@ -559,10 +548,10 @@ class _NotificationRow extends StatelessWidget {
                         Expanded(
                           child: Text(
                             n.title,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
-                              color: NotifColors.navy,
+                              color: NotifColors.navy.textTone,
                               height: 1.25,
                             ),
                           ),
@@ -572,8 +561,8 @@ class _NotificationRow extends StatelessWidget {
                             margin: const EdgeInsets.only(left: 8, top: 5),
                             width: 11,
                             height: 11,
-                            decoration: const BoxDecoration(
-                              color: NotifColors.blue,
+                            decoration: BoxDecoration(
+                              color: NotifColors.blue.surfaceTone,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -583,19 +572,20 @@ class _NotificationRow extends StatelessWidget {
                       const SizedBox(height: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3,
+                          horizontal: 8,
+                          vertical: 3.5,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFDEBC0),
-                          borderRadius: BorderRadius.circular(8),
+                          color: const Color(0xFFD97706),
+                          borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           n.tag!,
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: 10.5,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF92400E),
+                            color: Colors.white,
+                            height: 1.15,
                           ),
                         ),
                       ),
@@ -603,18 +593,18 @@ class _NotificationRow extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       n.body,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         height: 1.4,
-                        color: NotifColors.body,
+                        color: NotifColors.body.textTone,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       _stamp(n.createdAt),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: NotifColors.hint,
+                        color: NotifColors.hint.textTone,
                       ),
                     ),
                     if (n.actions.isNotEmpty) ...[
@@ -622,10 +612,7 @@ class _NotificationRow extends StatelessWidget {
                       Row(
                         children: [
                           for (final a in n.actions) ...[
-                            _ActionButton(
-                              action: a,
-                              onTap: () => onAction(a),
-                            ),
+                            _ActionButton(action: a, onTap: () => onAction(a)),
                             const SizedBox(width: 10),
                           ],
                         ],
@@ -664,8 +651,8 @@ class _ActionButton extends StatelessWidget {
           ? FilledButton(
               onPressed: onTap,
               style: FilledButton.styleFrom(
-                backgroundColor: NotifColors.blue,
-                foregroundColor: Colors.white,
+                backgroundColor: NotifColors.blue.surfaceTone,
+                foregroundColor: Colors.white.textTone,
                 shape: const StadiumBorder(),
                 padding: pad,
                 textStyle: text,
@@ -675,8 +662,8 @@ class _ActionButton extends StatelessWidget {
           : OutlinedButton(
               onPressed: onTap,
               style: OutlinedButton.styleFrom(
-                foregroundColor: NotifColors.blue,
-                side: const BorderSide(color: Color(0xFFBBD0F6)),
+                foregroundColor: NotifColors.blue.textTone,
+                side: BorderSide(color: Color(0xFFBBD0F6).lineTone),
                 shape: const StadiumBorder(),
                 padding: pad,
                 textStyle: text,
@@ -699,65 +686,39 @@ class _EmptyView extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 56),
-          SizedBox(
-            height: 150,
-            child: Image.asset(
-              kNotifEmptyIllustration,
-              fit: BoxFit.contain,
-              errorBuilder: (_, _, _) =>
-                  const Center(child: WtsLogoMark(size: 110)),
-            ),
+          Image.asset(
+            kNotifEmptyIllustration,
+            width: 190,
+            fit: BoxFit.contain,
+            errorBuilder: (_, error, _) {
+              debugPrint(
+                'Maskot gagal dimuat: $kNotifEmptyIllustration ($error)',
+              );
+              return const Center(child: WtsLogoMark(size: 110));
+            },
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Belum ada notifikasi',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
-              color: NotifColors.navy,
+              color: NotifColors.navy.textTone,
             ),
           ),
           const SizedBox(height: 10),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 34),
             child: Text(
               'Tawaran, pengingat jadwal COD, dan balasan di postinganmu '
-              'akan muncul di sini. Notifikasi disimpan selama 30 hari.',
+              'akan muncul di sini.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
                 height: 1.5,
-                color: NotifColors.body,
+                color: NotifColors.body.textTone,
               ),
-            ),
-          ),
-          const SizedBox(height: 30),
-          Container(
-            width: double.infinity,
-            height: 56,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x4D2358E6),
-                  blurRadius: 22,
-                  offset: Offset(0, 10),
-                ),
-              ],
-            ),
-            child: FilledButton(
-              onPressed: () => context.go('/market'),
-              style: FilledButton.styleFrom(
-                backgroundColor: NotifColors.blue,
-                foregroundColor: Colors.white,
-                shape: const StadiumBorder(),
-                textStyle: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              child: const Text('Jelajahi Market'),
             ),
           ),
         ],

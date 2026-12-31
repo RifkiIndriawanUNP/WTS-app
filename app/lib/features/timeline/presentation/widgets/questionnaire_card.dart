@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/format.dart';
@@ -7,6 +8,7 @@ import '../../../../shared/widgets/glass_container.dart';
 import '../../../../shared/widgets/link_launcher.dart';
 import '../../domain/post.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Kartu khusus untuk postingan bertag Kuesioner: tujuan tautan, batas waktu,
 /// estimasi durasi, dan tombol "Isi Kuesioner" (membuka tautan setelah konfirmasi).
@@ -39,7 +41,7 @@ class QuestionnaireCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          const WIcon(Icons.assignment_outlined, color: AppColors.brandBlue),
+          WIcon(Icons.assignment_outlined, color: AppColors.brandBlue.textTone),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

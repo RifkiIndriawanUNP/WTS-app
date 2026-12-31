@@ -1,7 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../core/theme/home_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/common_widgets.dart' show EmptyMascots;
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Keadaan kosong feed (belum ada postingan / tidak ada yang cocok dengan filter).
 class FeedEmpty extends StatelessWidget {
@@ -13,6 +16,7 @@ class FeedEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _Message(
+      mascot: filtered ? EmptyMascots.search : EmptyMascots.noPosts,
       icon: filtered ? Icons.filter_alt_off_outlined : Icons.forum_outlined,
       title: filtered
           ? 'Tidak ada postingan yang cocok'
@@ -40,6 +44,7 @@ class FeedError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _Message(
+      mascot: EmptyMascots.offline,
       icon: Icons.cloud_off_rounded,
       title: 'Linimasa gagal dimuat',
       message: message,
@@ -53,12 +58,14 @@ class FeedError extends StatelessWidget {
 
 class _Message extends StatelessWidget {
   const _Message({
+    required this.mascot,
     required this.icon,
     required this.title,
     required this.message,
     this.action,
   });
 
+  final String mascot;
   final IconData icon;
   final String title;
   final String message;
@@ -68,14 +75,22 @@ class _Message extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Colors.white.surfaceTone,
         borderRadius: BorderRadius.circular(20),
       ),
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(32, 56, 32, 40),
       child: Column(
         children: [
-          WIcon(icon, size: 52, color: HomeColors.faint),
+          Image.asset(
+              mascot,
+              width: 190,
+              fit: BoxFit.contain,
+              errorBuilder: (_, error, _) {
+                debugPrint('Maskot gagal dimuat: $mascot ($error)');
+                return WIcon(icon, size: 52, color: HomeColors.faint.textTone);
+              },
+            ),
           const SizedBox(height: 14),
           Text(
             title,
@@ -88,7 +103,7 @@ class _Message extends StatelessWidget {
             textAlign: TextAlign.center,
             style: HomeText.s(
               14,
-              color: HomeColors.muted,
+              color: HomeColors.muted.textTone,
               height: 1.45,
             ),
           ),

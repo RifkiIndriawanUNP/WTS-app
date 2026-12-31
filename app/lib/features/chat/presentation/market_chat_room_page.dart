@@ -1,15 +1,15 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:wts/core/utils/format.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wts/core/session/session.dart';
 import 'package:wts/core/utils/guard.dart';
-import 'package:wts/features/chat/data/fake_market_chat_repository.dart';
 import 'package:wts/features/chat/domain/chat_models.dart';
+import 'package:wts/features/chat/presentation/app_window_card.dart';
 import 'package:wts/features/chat/domain/market_chat.dart';
 import 'package:wts/features/chat/domain/market_chat_repository.dart';
 import 'package:wts/features/chat/presentation/chat_ui.dart';
+import 'package:wts/features/chat/presentation/market_chat_header.dart';
 import 'package:wts/features/chat/presentation/market_chat_providers.dart';
 import 'package:wts/features/chat/presentation/market_chat_sheets.dart';
 import 'package:wts/features/chat/presentation/market_chat_widgets.dart';
@@ -38,6 +38,11 @@ class MarketChatRoomPage extends ConsumerStatefulWidget {
 }
 
 class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
+  bool _expanded = false;
+  bool _cardOpen = true;
+  String? _stageKey;
+  final _mascotKey = GlobalKey();
+  final _dockKey = GlobalKey();
   ReplyDraft? _reply;
 
   MarketChatRepository get _repo => ref.read(marketChatRepositoryProvider);
@@ -135,12 +140,18 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
       case MarketChatStatus.arrived:
         return 'Chat transaksi dihapus otomatis 7 hari setelah barang terjual.';
       case MarketChatStatus.sold:
-        return 'Chat dihapus otomatis dalam '
-            '${chat.deleteAt == null ? '7 hari' : remaining(chat.deleteAt!)}.';
+        final closeAt = chat.soldAt?.add(const Duration(days: 3));
+        return 'Chat masih bisa dipakai '
+            '${closeAt == null ? '3 hari' : remaining(closeAt)} lagi, lalu '
+            'ditutup dan dihapus pada hari ke-7.';
       case MarketChatStatus.cancelled:
         return 'Transaksi dibatalkan. Chat dihapus dalam '
             '${chat.deleteAt == null ? '3 hari' : remaining(chat.deleteAt!)}.';
       case MarketChatStatus.closed:
+        if (chat.soldAt != null) {
+          return 'Chat sudah ditutup dan dihapus dalam '
+              '${chat.deleteAt == null ? '4 hari' : remaining(chat.deleteAt!)}.';
+        }
         return 'Produk sudah terjual. Chat hanya-baca dan dihapus dalam '
             '${chat.deleteAt == null ? '3 hari' : remaining(chat.deleteAt!)}.';
     }
@@ -160,24 +171,20 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
     final draft = await showEditOfferSheet(
       context,
       title: 'Ajukan kesepakatan',
-      subtitle: '$name harus menyetujui harga, waktu, dan tempat sekaligus.',
+      subtitle: '$name harus menyetujui harga ini.',
+      withMeetup: false,
       baseLabel: 'Harga produk ${chatRp(base)}',
       basePrice: base,
       step: iAmSeller ? 5000 : -5000,
       initialMeetAt: _tomorrowTen(),
       initialPlace: product?.meetingPoint ?? kMeetingPoints.first,
       warning:
-          'Kesepakatan resmi setelah $name menyetujui harga, waktu, dan tempat.',
+          'Kesepakatan resmi setelah $name menyetujui harga.',
     );
     if (draft == null || !mounted) return;
     await guarded(
       context,
-      () => _repo.sendOffer(
-        widget.chatId,
-        draft.price,
-        meetAt: draft.meetAt,
-        place: draft.place,
-      ),
+      () => _repo.sendOffer(widget.chatId, draft.price),
     );
   }
 
@@ -192,14 +199,15 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
     final draft = await showEditOfferSheet(
       context,
       title: 'Ubah kesepakatan',
-      subtitle: '$name harus menyetujui harga, waktu, dan tempat sekaligus.',
+      subtitle: '$name harus menyetujui harga ini.',
+      withMeetup: false,
       baseLabel: 'Tawaran terakhir $name ${chatRp(offer.price)}',
       basePrice: offer.price,
       step: iAmSeller ? 5000 : -5000,
       initialMeetAt: offer.meetAt ?? _tomorrowTen(),
       initialPlace: offer.place ?? product?.meetingPoint ?? kMeetingPoints.first,
       warning:
-          'Tawaran barumu menggantikan tawaran $name.\nKesepakatan resmi setelah $name menyetujui ketiganya.',
+          'Tawaran barumu menggantikan tawaran $name.\nKesepakatan resmi setelah $name menyetujui harga.',
     );
     if (draft == null || !mounted) return;
     await guarded(
@@ -209,8 +217,6 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
         offer.id,
         OfferAction.counter,
         counterPrice: draft.price,
-        meetAt: draft.meetAt,
-        place: draft.place,
       ),
     );
   }
@@ -236,28 +242,38 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
     );
   }
 
+  /// Pintasan "Sepakat" di chat cepat: tawaran dengan harga barang.
+  Future<void> _dealAtListPrice(int price) async {
+    await guarded(context, () => _repo.sendOffer(widget.chatId, price));
+  }
+
   // -------------------------------------------------------------- progres
 
   Future<void> _reschedule(MarketChat chat) async {
-    final current = chat.meetAt ?? _tomorrowTen();
-    final time = await pickMeetTime(context, current);
-    if (time == null || !mounted) return;
-    final place = await showPlaceSheet(context, current: chat.place);
-    if (place == null || !mounted) return;
+    final product = ref.read(productByIdProvider(chat.productId)).value;
+    final draft = await showScheduleSheet(
+      context,
+      meetAt: chat.meetAt,
+      place: chat.place ?? product?.meetingPoint,
+    );
+    if (draft == null || !mounted) return;
     await guarded(
       context,
-      () => _repo.updateSchedule(widget.chatId, meetAt: time, place: place),
+      () => _repo.updateSchedule(
+        widget.chatId,
+        meetAt: draft.meetAt,
+        place: draft.place,
+      ),
     );
   }
 
   Future<void> _depart(MarketChat chat) async {
-    final at = chat.meetAt;
-    if (at != null) {
-      final opens = at.subtract(const Duration(hours: 1));
-      if (DateTime.now().isBefore(opens)) {
-        showSnack(context, 'Tombol Berangkat aktif ${slotLabel(opens)}');
-        return;
-      }
+    if (!chat.canDepart) {
+      showSnack(
+        context,
+        'Tombol Berangkat aktif ${slotLabel(chat.departOpensAt!)}',
+      );
+      return;
     }
     await guarded(
       context,
@@ -363,12 +379,6 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
     }
   }
 
-  Future<void> _simulate(PeerAction action) async {
-    final repo = _repo;
-    if (repo is! FakeMarketChatRepository) return;
-    await guarded(context, () => repo.simulatePeer(widget.chatId, action));
-  }
-
   void _attach(MarketChat chat, AppUser peer, bool iAmSeller) {
     Future<void> send(
       MessageType type, {
@@ -378,6 +388,11 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
         _send(type, body: body, meta: meta);
     final canOffer =
         chat.status == MarketChatStatus.negotiating && chat.pendingOffer == null;
+    final me = ref.read(currentUserProvider);
+    final canSchedule = (chat.status == MarketChatStatus.negotiating ||
+            chat.status == MarketChatStatus.agreed ||
+            chat.status == MarketChatStatus.onTheWay) &&
+        !chat.departed.containsKey(me.id);
     showAttachSheet(
       context,
       actions: buildShareActions(
@@ -389,6 +404,12 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
               label: 'Tawar',
               icon: FeatureIcons.tag,
               onTap: () => _newOffer(chat, peer, iAmSeller),
+            ),
+          if (canSchedule)
+            ComposerAction(
+              label: 'Jadwalkan',
+              icon: FeatureIcons.calendarDays,
+              onTap: () => _reschedule(chat),
             ),
         ],
       ),
@@ -457,13 +478,6 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
     final iAmSeller = chat.sellerId == me.id;
 
     void onSelected(String v) {
-      if (v.startsWith('sim:')) {
-        final action = PeerAction.values
-            .where((a) => a.name == v.substring(4))
-            .firstOrNull;
-        if (action != null) _simulate(action);
-        return;
-      }
       switch (v) {
         case 'info':
           final c = ref.read(marketChatProvider(widget.chatId)).value;
@@ -506,7 +520,9 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
                 icon: Icons.info_outline_rounded,
                 label: 'Info chat',
               ),
-              if (chat.isActiveDeal && !chat.arrived.containsKey(me.id))
+              if (chat.isActiveDeal &&
+                  chat.canDepart &&
+                  !chat.arrived.containsKey(me.id))
                 const WtsMenuItem(
                   value: 'arrive',
                   icon: Icons.place_outlined,
@@ -526,7 +542,10 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
                   label: 'Batalkan transaksi',
                   tone: WtsMenuTone.danger,
                 ),
-              if (chat.status == MarketChatStatus.sold && !chat.ratedByMe)
+              if ((chat.status == MarketChatStatus.sold ||
+                      (chat.status == MarketChatStatus.closed &&
+                          chat.soldAt != null)) &&
+                  !chat.ratedByMe)
                 const WtsMenuItem(
                   value: 'rate',
                   icon: Icons.star_outline_rounded,
@@ -560,17 +579,194 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
                   tone: WtsMenuTone.danger,
                 ),
               ],
-              if (kDebugMode && _repo is FakeMarketChatRepository)
-                for (final a in PeerAction.values)
-                  WtsMenuItem(
-                    value: 'sim:${a.name}',
-                    icon: Icons.bug_report_outlined,
-                    label: 'Simulasi: ${a.name}',
-                  ),
             ],
           );
           if (v != null && mounted) onSelected(v);
         },
+      ),
+    );
+  }
+
+  /// Kartu aksi tahap aktif; tampil di alur chat dan bisa diperkecil.
+  Widget? _dock(
+    MarketChat chat,
+    AppUser me,
+    AppUser peer,
+    String place,
+    bool iAmSeller,
+    Product? product,
+  ) {
+    final peerName = firstName(peer);
+    final iDeparted = chat.departed.containsKey(me.id);
+    final cards = <Widget>[];
+    switch (chat.status) {
+      case MarketChatStatus.negotiating:
+      case MarketChatStatus.cancelled:
+        return null;
+      case MarketChatStatus.closed:
+        if (chat.soldAt == null) return null;
+        cards.add(_doneCard(chat, me, peer, product));
+      case MarketChatStatus.sold:
+        cards.add(_doneCard(chat, me, peer, product));
+      case MarketChatStatus.agreed:
+      case MarketChatStatus.onTheWay:
+        if (!iDeparted) {
+          final at = chat.meetAt;
+          cards.add(
+            at != null
+                ? ScheduleCard(
+                    meetAt: at,
+                    place: place,
+                    departEnabled: chat.canDepart,
+                    departOpensAt: chat.departOpensAt!,
+                    departed: false,
+                    onChange: () => _reschedule(chat),
+                    onDepart: () => _depart(chat),
+                  )
+                : DepartCard(
+                    place: place,
+                    onSchedule: () => _reschedule(chat),
+                    onDepart: () => _depart(chat),
+                  ),
+          );
+        }
+        cards.addAll(_trackingCards(chat, me, peerName, place, canTap: true));
+      case MarketChatStatus.arrived:
+        final iArrived = chat.arrived.containsKey(me.id);
+        if (chat.bothArrived) {
+          cards.add(
+            StatusActionCard(
+              icon: FeatureIcons.handshake,
+              title: 'Kalian sudah bertemu',
+              message: iAmSeller
+                  ? 'Konfirmasi setelah pembayaran kamu terima.'
+                  : 'Menunggu $peerName mengonfirmasi pembayaran.',
+              primaryLabel: iAmSeller ? 'Pembayaran diterima' : null,
+              onPrimary: iAmSeller ? _markSold : null,
+            ),
+          );
+        } else if (iArrived) {
+          cards.add(
+            ArrivalWaitCard(
+              peerName: peerName,
+              arrivedAt: chat.arrived[me.id]!,
+              onRemind: () => _send(
+                MessageType.text,
+                body: 'Aku sudah sampai di titik temu, kamu di mana?',
+              ),
+              onNoShow: _noShow,
+              onCancel: _cancel,
+            ),
+          );
+        } else {
+          cards.add(
+            StatusActionCard(
+              icon: FeatureIcons.pin,
+              title: '$peerName sudah di titik temu',
+              message: 'Temui dia di $place.',
+              primaryLabel: 'Saya sudah sampai',
+              onPrimary: _arrive,
+            ),
+          );
+        }
+    }
+    if (cards.isEmpty) return null;
+    return Column(mainAxisSize: MainAxisSize.min, children: cards);
+  }
+
+  Widget _doneCard(
+    MarketChat chat,
+    AppUser me,
+    AppUser peer,
+    Product? product,
+  ) =>
+      DoneCard(
+        chat: chat,
+        meId: me.id,
+        peer: peer,
+        productTitle: product?.title,
+        onProblem: () => _report(chat, me),
+      );
+
+  List<Widget> _trackingCards(
+    MarketChat chat,
+    AppUser me,
+    String peerName,
+    String place, {
+    required bool canTap,
+  }) =>
+      [
+        for (final e in chat.departed.entries)
+          TrackingCard(
+            actorName: e.key == me.id ? 'Kamu' : peerName,
+            place: place,
+            departedAt: e.value,
+            onTap: canTap &&
+                    e.key == me.id &&
+                    chat.isActiveDeal &&
+                    !chat.arrived.containsKey(me.id)
+                ? _arrive
+                : null,
+          ),
+      ];
+
+  /// Maskot diketuk: tahap aktif = buka/tutup kartu, tahap selesai = overlay.
+  void _onStageTap(
+    MarketChat chat,
+    AppUser me,
+    AppUser peer,
+    String place,
+    Product? product,
+    int stage, {
+    required bool hasDock,
+  }) {
+    final st = DealStage.of(chat);
+    if (stage == st.shown && hasDock) {
+      setState(() => _cardOpen = !_cardOpen);
+      return;
+    }
+    if (st.fractions[stage] <= 0) return;
+    final peerName = firstName(peer);
+    final Widget? content;
+    switch (stage) {
+      case 0:
+        final pending = chat.pendingOffer;
+        final price = chat.agreedPrice ??
+            pending?.price ??
+            chat.offers.lastOrNull?.price;
+        content = price == null
+            ? null
+            : DealSummaryCard(
+                price: price,
+                meetAt: chat.meetAt ?? pending?.meetAt,
+                place: place,
+                pending: chat.agreedPrice == null,
+              );
+      case 1:
+        final cards = _trackingCards(chat, me, peerName, place, canTap: false);
+        content = cards.isEmpty ? null : Column(children: cards);
+      case 2:
+        content = Column(
+          children: [
+            for (final e in chat.arrived.entries)
+              StatusActionCard(
+                icon: FeatureIcons.pin,
+                title: '${e.key == me.id ? 'Kamu' : peerName} sudah sampai',
+                message: '$place · ${slotLabel(e.value)}',
+              ),
+          ],
+        );
+      default:
+        content = _doneCard(chat, me, peer, product);
+    }
+    if (content == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        child: SingleChildScrollView(child: content),
       ),
     );
   }
@@ -583,18 +779,8 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
     final peerName = firstName(peer);
     final place = chat.place ?? product?.meetingPoint ?? 'titik temu';
 
-    final showStepper = chat.status != MarketChatStatus.cancelled &&
-        chat.status != MarketChatStatus.closed;
-
-    // Pesan "sampai" terakhir -> tempat kartu serah terima ditampilkan.
-    String? lastArrivedMsgId;
-    for (final m in chat.messages) {
-      if (m.meta['kind'] == 'arrived') lastArrivedMsgId = m.id;
-    }
-
     Widget item(ChatMessage m) {
       final kind = m.meta['kind'];
-      final actor = m.meta['actor'] as String?;
 
       if (m.type == MessageType.offer) {
         final id = m.meta['offerId'];
@@ -625,96 +811,9 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
         );
       }
 
-      if (m.isSystem) {
-        switch (kind) {
-          case 'agreed':
-            final at = chat.meetAt;
-            final live = chat.status == MarketChatStatus.agreed ||
-                chat.status == MarketChatStatus.onTheWay;
-            return Column(
-              children: [
-                SystemChip(message: m, meId: me.id),
-                if (at != null && live)
-                  ScheduleCard(
-                    meetAt: at,
-                    place: place,
-                    departEnabled: !DateTime.now()
-                        .isBefore(at.subtract(const Duration(hours: 1))),
-                    departed: chat.departed.containsKey(me.id),
-                    onChange: () => _reschedule(chat),
-                    onDepart: () => _depart(chat),
-                  ),
-              ],
-            );
-          case 'departed':
-            final mineDeparted = actor == me.id;
-            final canArrive = mineDeparted &&
-                chat.isActiveDeal &&
-                !chat.arrived.containsKey(me.id);
-            return TrackingCard(
-              actorName: mineDeparted ? 'Kamu' : peerName,
-              place: place,
-              departedAt: (actor == null ? null : chat.departed[actor]) ??
-                  m.createdAt,
-              onTap: canArrive ? _arrive : null,
-            );
-          case 'arrived':
-            final extra = <Widget>[];
-            if (chat.status == MarketChatStatus.arrived) {
-              if (actor == me.id && !chat.bothArrived) {
-                extra.add(
-                  ArrivalWaitCard(
-                    peerName: peerName,
-                    arrivedAt: chat.arrived[me.id] ?? m.createdAt,
-                    onRemind: () => _send(
-                      MessageType.text,
-                      body: 'Aku sudah sampai di titik temu, kamu di mana?',
-                    ),
-                    onNoShow: _noShow,
-                    onCancel: _cancel,
-                  ),
-                );
-              } else if (actor != me.id && !chat.arrived.containsKey(me.id)) {
-                extra.add(
-                  StatusActionCard(
-                    icon: FeatureIcons.pin,
-                    title: '$peerName sudah di titik temu',
-                    message: 'Temui dia di $place.',
-                    primaryLabel: 'Saya sudah sampai',
-                    onPrimary: _arrive,
-                  ),
-                );
-              } else if (chat.bothArrived && m.id == lastArrivedMsgId) {
-                extra.add(
-                  StatusActionCard(
-                    icon: FeatureIcons.handshake,
-                    title: 'Kalian sudah bertemu',
-                    message: iAmSeller
-                        ? 'Konfirmasi setelah pembayaran kamu terima.'
-                        : 'Menunggu $peerName mengonfirmasi pembayaran.',
-                    primaryLabel: iAmSeller ? 'Pembayaran diterima' : null,
-                    onPrimary: iAmSeller ? _markSold : null,
-                  ),
-                );
-              }
-            }
-            return Column(
-              children: [SystemChip(message: m, meId: me.id), ...extra],
-            );
-          case 'sold':
-            return Column(
-              children: [
-                SystemChip(message: m, meId: me.id),
-                DoneCard(
-                  chat: chat,
-                  meId: me.id,
-                  peer: peer,
-                  productTitle: product?.title,
-                  onProblem: () => _report(chat, me),
-                ),
-              ],
-            );
-        }
+      if (m.isSystem &&
+          const {'agreed', 'departed', 'arrived', 'sold'}.contains(kind)) {
+        return SystemChip(message: m, meId: me.id);
       }
 
       return MessageBubble(
@@ -725,27 +824,55 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
       );
     }
 
+    final stageKey =
+        '${chat.status}-${chat.departed.length}-${chat.arrived.length}';
+    if (_stageKey != stageKey) {
+      _stageKey = stageKey;
+      _cardOpen = true; // tahap baru: kartunya terbuka lagi
+    }
+    final dock = _dock(chat, me, peer, place, iAmSeller, product);
+    final st = DealStage.of(chat);
+    final dockCard = dock == null
+        ? null
+        : AppWindowCard(
+            key: _dockKey,
+            open: _cardOpen,
+            iconKey: _mascotKey,
+            icon: StageMascot(
+              stage: st.shown,
+              fraction: st.current > 3 ? 1 : st.fractions[st.shown],
+              size: 70,
+            ),
+            onMinimize: () => setState(() => _cardOpen = false),
+            child: dock,
+          );
+
+    // Kartu aksi duduk di alur chat seperti bubble: tepat setelah pesan sistem
+    // tahap terakhir, sehingga pesan baru muncul di bawahnya.
+    final anchorId = chat.messages
+        .where((m) =>
+            m.isSystem &&
+            const {'agreed', 'departed', 'arrived', 'sold'}
+                .contains(m.meta['kind']))
+        .lastOrNull
+        ?.id;
+
     final items = <Widget>[
-      ChatProductCard(
-        product: product,
-        chat: chat,
-        onTap: () => context.push('/market/product/${chat.productId}'),
-      ),
-      if (showStepper) ...[
-        const SizedBox(height: 12),
-        DealStepper(chat: chat),
-      ],
       const SizedBox(height: 4),
-      ...buildChatItems(chat.messages, item),
+      ...buildChatItems(
+        chat.messages,
+        (m) => dockCard != null && m.id == anchorId
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [item(m), dockCard],
+              )
+            : item(m),
+      ),
+      if (dockCard != null && anchorId == null) dockCard,
     ];
 
     final Widget bottom;
     switch (chat.status) {
-      case MarketChatStatus.sold:
-        bottom = LockedPanel(
-          text: 'Obrolan dikunci. Tidak bisa kirim pesan baru. '
-              '${_retentionText(chat)}',
-        );
       case MarketChatStatus.cancelled:
         bottom = LockedPanel(
           text: 'Transaksi dibatalkan. Tidak bisa kirim pesan baru. '
@@ -759,10 +886,27 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
       case MarketChatStatus.agreed:
       case MarketChatStatus.onTheWay:
       case MarketChatStatus.arrived:
+      case MarketChatStatus.sold:
         final spot = (product?.meetingPoint ?? 'kampus').toLowerCase();
         final negotiating = chat.status == MarketChatStatus.negotiating;
+        // Sama dengan aturan send_offer: tidak ada tawaran menunggu, barang
+        // masih tersedia, dan barang gratis hanya bisa diminta pembeli.
+        final dealProduct = product != null &&
+                negotiating &&
+                pending == null &&
+                product.status == ProductStatus.available &&
+                !product.hidden &&
+                !(product.isFree && iAmSeller)
+            ? product
+            : null;
         bottom = MarketInputPanel(
-          defaults: negotiating
+          defaults: chat.status == MarketChatStatus.sold
+              ? const [
+                  'Terima kasih kak',
+                  'Barangnya sesuai ya',
+                  'Sama-sama kak',
+                ]
+              : negotiating
               ? [
                   'Boleh COD di $spot?',
                   'Harga masih bisa nego?',
@@ -776,6 +920,12 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
                   'Terima kasih kak',
                 ],
           onSend: _sendText,
+          dealLabel: dealProduct == null
+              ? null
+              : 'Sepakat · ${dealProduct.isFree ? 'Gratis' : chatRp(dealProduct.price)}',
+          onDeal: dealProduct == null
+              ? null
+              : () => _dealAtListPrice(dealProduct.price),
           onAttach: () => _attach(chat, peer, iAmSeller),
           reply: _reply,
           onCloseReply: () => setState(() => _reply = null),
@@ -791,8 +941,22 @@ class _MarketChatRoomPageState extends ConsumerState<MarketChatRoomPage> {
           onBack: context.pop,
           menu: _menu(chat, me),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+          child: DealHeader(
+            mascotKey: _mascotKey,
+            product: product,
+            chat: chat,
+            expanded: _expanded,
+            onToggle: () => setState(() => _expanded = !_expanded),
+            onProduct: () => context.push('/market/product/${chat.productId}'),
+            onStageTap: (i) => _onStageTap(chat, me, peer, place, product, i,
+                hasDock: dock != null),
+          ),
+        ),
         Expanded(
           child: ChatListView(
+            buildAll: true,
             changeToken: Object.hash(
               chat.messages.length,
               chat.status,

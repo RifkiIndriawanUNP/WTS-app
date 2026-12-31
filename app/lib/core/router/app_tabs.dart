@@ -1,3 +1,4 @@
+import 'package:wts/core/router/tab_reselect.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -57,13 +58,13 @@ final List<AppTab> kAppTabs = [
   AppTab(
     path: AppRoutes.chat,
     edgeToEdge: true,
-    builder: (c, s) => const ChatListPage(),
+    builder: (c, s) => const ScrollTopOnReselect(tab: 2, child: ChatListPage()),
     routes: chatSubRoutes,
   ),
   AppTab(
     path: AppRoutes.notifications,
     edgeToEdge: true,
-    builder: (c, s) => const NotificationsPage(),
+    builder: (c, s) => const ScrollTopOnReselect(tab: 3, child: NotificationsPage()),
     routes: notificationSubRoutes,
   ),
   // Kartu Favorit, Transaksi aktif, dan tombol Chat di Profil membuka fitur
@@ -71,6 +72,6 @@ final List<AppTab> kAppTabs = [
   AppTab(
     path: AppRoutes.profile,
     edgeToEdge: true,
-    builder: (c, s) => const ProfileScreen(),
+    builder: (c, s) => const ScrollTopOnReselect(tab: 4, child: ProfileScreen()),
   ),
 ];

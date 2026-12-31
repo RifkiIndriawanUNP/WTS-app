@@ -1,4 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/features/timeline/presentation/widgets/post_card.dart';
+import '../../../../core/utils/image_downloader.dart';
+import 'package:wts/shared/widgets/wts_viewer_bar.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/home_ui.dart';
@@ -10,6 +14,9 @@ import 'post_actions.dart';
 import 'post_comments_sheet.dart';
 import 'post_image_gallery.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Penampil gambar layar penuh ala media sosial: latar hitam, ukuran asli
 /// (tidak dipotong), geser antar gambar, cubit / ketuk dua kali untuk
@@ -88,7 +95,19 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(glassSnackBar(message));
+  }
+
+  Future<void> _download() async {
+    final path = widget.images[_index].path;
+    if (path == null) {
+      return;
+    }
+    _snack('Mengunduh…');
+    final message = await ImageDownloader.save(path, fileName: 'wts');
+    if (mounted) {
+      _snack(message);
+    }
   }
 
   void _publish(Post p) {
@@ -192,7 +211,7 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
     final post = _post;
 
     return Scaffold(
-      backgroundColor: Colors.black.withValues(alpha: fade),
+      backgroundColor: Colors.black.withValues(alpha: fade).surfaceTone,
       body: Stack(
         children: [
           // Gambar memenuhi layar; info di bawah hanya menumpang di atasnya.
@@ -246,55 +265,33 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
               opacity: _chrome ? 1 : 0,
               child: IgnorePointer(
                 ignoring: !_chrome,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: Row(
-                      children: [
-                        HomeCircleButton(
-                          icon: Icons.close_rounded,
-                          iconSize: 24,
-                          size: 44,
-                          tooltip: 'Tutup',
-                          onTap: _close,
+                child: WtsViewerBar(
+                  index: _index,
+                  total: count,
+                  onClose: _close,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.images[_index].path != null) ...[
+                        WtsViewerButton(
+                          icon: WtsIcons.download,
+                          label: 'Unduh gambar',
+                          onTap: _download,
                         ),
-                        const Spacer(),
-                        if (count > 1)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black54,
-                              borderRadius: BorderRadius.circular(100),
-                            ),
-                            child: Text(
-                              '${_index + 1}/$count',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        if (post != null) ...[
-                          const SizedBox(width: 10),
-                          Builder(
-                            builder: (btnContext) => HomeCircleButton(
-                              icon: Icons.more_horiz_rounded,
-                              iconSize: 24,
-                              size: 44,
-                              tooltip: 'Menu postingan',
-                              onTap: () {
-                                HomeAnchor.mark(btnContext);
-                                _menu(post);
-                              },
-                            ),
-                          ),
-                        ],
+                        const SizedBox(width: 10),
                       ],
-                    ),
+                      if (post != null)
+                        Builder(
+                          builder: (btnContext) => WtsViewerButton(
+                            icon: WtsIcons.ellipsis,
+                            label: 'Menu postingan',
+                            onTap: () {
+                              HomeAnchor.mark(btnContext);
+                              _menu(post);
+                            },
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -362,11 +359,15 @@ class _ViewerInfo extends StatelessWidget {
     final scoreColor = up ? _upOnDark : (down ? _downOnDark : Colors.white);
 
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x00000000), Color(0xB3000000), Color(0xE6000000)],
+          colors: [
+            Color(0x00000000).surfaceTone,
+            Color(0xB3000000).surfaceTone,
+            Color(0xE6000000).surfaceTone,
+          ],
           stops: [0, 0.45, 1],
         ),
       ),
@@ -447,25 +448,12 @@ class _ViewerInfo extends StatelessWidget {
               const SizedBox(height: 2),
               Row(
                 children: [
-                  _InfoAction(
-                    icon: Icons.arrow_upward_rounded,
-                    color: up ? _upOnDark : Colors.white,
-                    tooltip: 'Upvote',
-                    onTap: () => onVote(1),
-                  ),
-                  Text(
-                    Fmt.count(post.score),
-                    style: HomeText.s(
-                      15,
-                      weight: FontWeight.w700,
-                      color: scoreColor,
-                    ),
-                  ),
-                  _InfoAction(
-                    icon: Icons.arrow_downward_rounded,
-                    color: down ? _downOnDark : Colors.white,
-                    tooltip: 'Downvote',
-                    onTap: () => onVote(-1),
+                  VotePill(
+                    score: post.score,
+                    myVote: post.myVote,
+                    onVote: onVote,
+                    plain: true,
+                    ink: Colors.white,
                   ),
                   const SizedBox(width: 10),
                   _InfoAction(

@@ -1,19 +1,16 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/validators.dart';
 import '../../auth_routes.dart';
 import '../../data/auth_repository.dart';
-import '../../domain/legal_texts.dart';
 import '../providers/auth_providers.dart';
+import '../widgets/auth_forms.dart';
 import '../widgets/auth_ui.dart';
-import '../widgets/google_account_sheet.dart';
-import '../widgets/legal_sheet.dart';
 
+/// Masuk dengan email kampus + kata sandi (tanpa OTP), atau lewat Google.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -23,82 +20,62 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final TextEditingController _email = TextEditingController();
-  String? _error;
-  bool _sending = false;
-  bool _googleLoading = false;
+  final TextEditingController _password = TextEditingController();
+  String? _emailError;
+  String? _passwordError;
+  bool _busy = false;
 
   @override
   void dispose() {
     _email.dispose();
+    _password.dispose();
     super.dispose();
   }
 
-  Future<void> _sendCode() async {
+  Future<void> _submit() async {
+    if (_busy) return;
     FocusScope.of(context).unfocus();
-    final problem = Validators.email(_email.text);
-    if (problem != null) {
-      setState(() => _error = problem);
+    // Aturan kekuatan kata sandi hanya untuk daftar, bukan saat masuk.
+    final emailProblem = Validators.email(_email.text);
+    final passwordProblem = _password.text.isEmpty
+        ? 'Masukkan kata sandi'
+        : null;
+    if (emailProblem != null || passwordProblem != null) {
+      setState(() {
+        _emailError = emailProblem;
+        _passwordError = passwordProblem;
+      });
       return;
     }
 
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
+    setState(() => _busy = true);
     try {
-      await ref.read(authControllerProvider.notifier).requestOtp(_email.text);
-      if (!mounted) {
-        return;
+      final result = await ref
+          .read(authControllerProvider.notifier)
+          .signIn(_email.text, _password.text);
+      if (!mounted) return;
+      switch (result.outcome) {
+        case VerifyOutcome.existingUser:
+          context.go(AuthRoutes.home);
+        case VerifyOutcome.newUser:
+          context.go(AuthRoutes.setupProfile);
+        case VerifyOutcome.banned:
+        case VerifyOutcome.suspended:
+          context.go(AuthRoutes.restricted);
+        case VerifyOutcome.needsOtp:
+          context.push(AuthRoutes.otp);
+        default:
+          setState(() => _passwordError = 'Gagal masuk. Coba lagi.');
       }
-      context.push(AuthRoutes.otp);
     } on AuthException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _passwordError = e.message);
     } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  Future<void> _continueWithGoogle() async {
-    FocusScope.of(context).unfocus();
-    final account = await showGoogleAccountSheet(context);
-    if (account == null || !mounted) {
-      return;
-    }
-
-    setState(() {
-      _googleLoading = true;
-      _error = null;
-    });
-    final result = await ref
-        .read(authControllerProvider.notifier)
-        .signInWithGoogle(email: account.email);
-    if (!mounted) {
-      return;
-    }
-    setState(() => _googleLoading = false);
-
-    switch (result.outcome) {
-      case VerifyOutcome.existingUser:
-        context.go(AuthRoutes.home);
-      case VerifyOutcome.newUser:
-        context.go(AuthRoutes.setupProfile);
-      case VerifyOutcome.invalidDomain:
-        setState(
-          () => _error =
-              'Akun Google harus memakai email kampus @${AppConstants.campusEmailDomain}',
-        );
-      case VerifyOutcome.banned:
-      case VerifyOutcome.suspended:
-        context.go(AuthRoutes.restricted);
-      default:
-        break;
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final busy = _sending || _googleLoading;
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: kAuthOverlay,
       child: Scaffold(
@@ -106,197 +83,87 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         body: SafeArea(
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.only(bottom: 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(28, 18, 28, 0),
-                  child: Image.asset(
-                    'assets/images/logo_wts.png',
-                    width: 106,
-                    filterQuality: FilterQuality.high,
+            padding: const EdgeInsets.fromLTRB(28, 32, 28, 24),
+            child: AutofillGroup(
+              child: Column(
+                children: [
+                  const AuthHeader(
+                    title: 'Halo, kawan kampus!',
+                    subtitle:
+                        'Masuk dan mulai berbagi cerita, bertukar ide, serta jual beli bersama komunitas kampusmu.',
                   ),
-                ),
-                const SizedBox(height: 51),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 31),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Halo, kawan kampus!',
+                  const SizedBox(height: 28),
+                  AuthPillField(
+                    controller: _email,
+                    hintText: 'Masukkan email kampus',
+                    icon: Icons.mail_outline_rounded,
+                    height: 52,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
+                    errorText: _emailError,
+                    enabled: !_busy,
+                    onChanged: (_) {
+                      if (_emailError != null) {
+                        setState(() => _emailError = null);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  AuthPasswordField(
+                    controller: _password,
+                    hintText: 'Masukkan kata sandimu',
+                    enabled: !_busy,
+                    errorText: _passwordError,
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) {
+                      if (_passwordError != null) {
+                        setState(() => _passwordError = null);
+                      }
+                    },
+                    onSubmitted: (_) => _submit(),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => context.push(AuthRoutes.forgotPassword),
+                      child: Text(
+                        'Lupa kata sandi?',
                         style: authText(
-                          size: 31,
-                          weight: FontWeight.w800,
-                          color: AuthColors.navy,
-                          letterSpacing: -0.8,
-                          height: 1.2,
+                          size: 13,
+                          weight: FontWeight.w700,
+                          color: AuthColors.blue,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Masuk pakai akun kampusmu untuk jual, sewa, dan berbagi. Akunmu otomatis dibuat saat pertama kali masuk.',
-                        style: authText(
-                          size: 16,
-                          weight: FontWeight.w500,
-                          color: AuthColors.ink,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 42),
-                Center(
-                  child: Text(
-                    'Khusus akun @${AppConstants.campusEmailDomain}',
-                    style: authText(
-                      size: 16,
-                      weight: FontWeight.w700,
-                      color: AuthColors.ink,
                     ),
                   ),
-                ),
-                const SizedBox(height: 32),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 38),
-                  child: Column(
-                    children: [
-                      AuthPillField(
-                        controller: _email,
-                        hintText: 'nama@${AppConstants.campusEmailDomain}',
-                        icon: Icons.mail_outline_rounded,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.done,
-                        autofillHints: const [AutofillHints.email],
-                        errorText: _error,
-                        enabled: !busy,
-                        onChanged: (_) {
-                          if (_error != null) setState(() => _error = null);
-                        },
-                        onSubmitted: (_) => _sendCode(),
-                      ),
-                      const SizedBox(height: 24),
-                      AuthOutlinedButton(
-                        label: 'Kirim kode ke email',
-                        loading: _sending,
-                        onPressed: _googleLoading ? null : _sendCode,
-                      ),
-                    ],
+                  const SizedBox(height: 8),
+                  AuthPrimaryButton(
+                    label: 'Masuk',
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: AuthColors.onboardingButton,
+                    ),
+                    loading: _busy,
+                    onPressed: _submit,
                   ),
-                ),
-                const SizedBox(height: 30),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 41),
-                  child: _OrDivider(),
-                ),
-                const SizedBox(height: 15),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 31),
-                  child: AuthPrimaryButton(
-                    label: 'Lanjut dengan Google',
-                    leading: const GoogleMark(),
-                    loading: _googleLoading,
-                    onPressed: _sending ? null : _continueWithGoogle,
+                  const SizedBox(height: 16),
+                  GoogleSection(enabled: !_busy),
+                  const SizedBox(height: 12),
+                  AuthSwitchLink(
+                    question: 'Belum punya akun?',
+                    action: 'Daftar',
+                    onTap: () => context.push(AuthRoutes.register),
                   ),
-                ),
-                const SizedBox(height: 12),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 31),
-                  child: Center(child: _LegalText()),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  const AuthLegalText(),
+                ],
+              ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    const line = Expanded(
-      child: Divider(height: 1, thickness: 1, color: Color(0xFFD9DDE6)),
-    );
-    return Row(
-      children: [
-        line,
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(
-            'atau',
-            style: authText(
-              size: 13,
-              weight: FontWeight.w500,
-              color: AuthColors.ink,
-            ),
-          ),
-        ),
-        line,
-      ],
-    );
-  }
-}
-
-class _LegalText extends StatefulWidget {
-  const _LegalText();
-
-  @override
-  State<_LegalText> createState() => _LegalTextState();
-}
-
-class _LegalTextState extends State<_LegalText> {
-  late final TapGestureRecognizer _terms = TapGestureRecognizer()
-    ..onTap = () => showLegalSheet(
-      context,
-      title: 'Syarat & Ketentuan',
-      sections: kTermsSections,
-    );
-
-  late final TapGestureRecognizer _privacy = TapGestureRecognizer()
-    ..onTap = () => showLegalSheet(
-      context,
-      title: 'Kebijakan Privasi',
-      sections: kPrivacySections,
-    );
-
-  @override
-  void dispose() {
-    _terms.dispose();
-    _privacy.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = authText(
-      size: 12.5,
-      weight: FontWeight.w500,
-      color: AuthColors.ink,
-      height: 2.0,
-    );
-    final link = base.copyWith(fontWeight: FontWeight.w800);
-
-    return Text.rich(
-      TextSpan(
-        style: base,
-        children: [
-          const TextSpan(text: 'Dengan masuk, kamu setuju dengan '),
-          TextSpan(text: 'Syarat & Ketentuan', style: link, recognizer: _terms),
-          const TextSpan(text: '\n'),
-          TextSpan(
-            text: 'dan Kebijakan Privasi',
-            style: link,
-            recognizer: _privacy,
-          ),
-        ],
-      ),
-      textAlign: TextAlign.center,
     );
   }
 }

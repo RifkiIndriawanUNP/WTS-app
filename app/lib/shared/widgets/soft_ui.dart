@@ -1,6 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/press_scale.dart';
+import 'package:wts/shared/widgets/wts_header.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
+import 'package:wts/shared/widgets/liquid_glass.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:wts/features/market/domain/product.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Warna & komponen kecil khusus tampilan Market (desain baru).
 /// Ikon memakai Material Icons sebagai padanan terdekat ikon desain.
@@ -47,22 +53,14 @@ TextStyle mt({
   double? letterSpacing,
 }) {
   return TextStyle(
-    fontFamily: MC.kFont,
+    //fontFamily: MC.kFont.textTone,
     fontSize: size,
     fontWeight: weight,
-    color: color,
+    color: color.textTone,
     height: height,
     letterSpacing: letterSpacing,
   );
 }
-
-List<BoxShadow> softShadow([double alpha = .08, double blur = 16]) => [
-      BoxShadow(
-        color: const Color(0xFF0F172A).withValues(alpha: alpha),
-        blurRadius: blur,
-        offset: const Offset(0, 4),
-      ),
-    ];
 
 enum MarketBackdropStyle { warm, cool, plain }
 
@@ -83,63 +81,19 @@ class MarketBackdrop extends StatelessWidget {
     switch (style) {
       case MarketBackdropStyle.cool:
         return DecoratedBox(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [MC.coolTop, MC.coolBottom],
+              colors: [MC.coolTop.surfaceTone, MC.coolBottom.surfaceTone],
             ),
           ),
           child: child,
         );
       case MarketBackdropStyle.warm:
       case MarketBackdropStyle.plain:
-        return ColoredBox(color: MC.bg, child: child);
+        return ColoredBox(color: MC.bg.surfaceTone, child: child);
     }
-  }
-}
-
-/// Cahaya oranye (kanan atas) + biru (kiri) di belakang header beranda Market.
-class WarmGlow extends StatelessWidget {
-  const WarmGlow({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          Positioned(
-            top: -70,
-            right: -70,
-            child: _glow(330, const Color(0xFFFEC79B), .95),
-          ),
-          Positioned(
-            top: 70,
-            left: -150,
-            child: _glow(300, const Color(0xFFC9DCF5), .9),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _glow(double size, Color color, double alpha) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            color.withValues(alpha: alpha),
-            color.withValues(alpha: alpha * .45),
-            color.withValues(alpha: 0),
-          ],
-          stops: const [0, .5, 1],
-        ),
-      ),
-    );
   }
 }
 
@@ -168,25 +122,34 @@ class RoundIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final btn = Container(
+    final content = SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: background ?? Colors.white,
-        boxShadow: shadow ? softShadow(.10, 14) : null,
-      ),
       child: Material(
         type: MaterialType.transparency,
         shape: const CircleBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Center(child: AppIcon(icon, size: iconSize, color: color)),
+          child: Center(
+            child: AppIcon(icon, size: iconSize, color: color),
+          ),
         ),
       ),
     );
-    return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
+    final btn = isWhiteFill(background)
+        ? LiquidGlass(shadow: shadow, child: content)
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: background.surfaceTone,
+            ),
+            child: content,
+          );
+    final pressable = PressScale(child: btn);
+    return tooltip == null
+        ? pressable
+        : Tooltip(message: tooltip!, child: pressable);
   }
 }
 
@@ -206,22 +169,23 @@ class MarketTitleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 10, 20, 10),
+      padding: kWtsHeaderPadding,
       child: Row(
         children: [
-          RoundIconButton(
-            icon: FeatureIcons.chevronLeft,
-            iconSize: 20,
-            size: 46,
-            onTap: onBack,
+          WtsBackButton(
+            onTap: onBack ?? () => Navigator.of(context).maybePop(),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: mt(size: 22, weight: FontWeight.w800, color: MC.ink),
+              style: mt(
+                size: kWtsTitleSize,
+                weight: FontWeight.w800,
+                color: MC.ink.textTone,
+              ),
             ),
           ),
           ?trailing,
@@ -257,10 +221,9 @@ class PillSegmented extends StatelessWidget {
       height: height,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Colors.white.surfaceTone,
         borderRadius: BorderRadius.circular(height / 2),
-        border: Border.all(color: const Color(0xFFE5E9F0)),
-        boxShadow: softShadow(.05, 10),
+        border: Border.all(color: Color(0xFFE5E9F0).lineTone),
       ),
       child: Row(
         children: [
@@ -273,7 +236,8 @@ class PillSegmented extends StatelessWidget {
                   duration: const Duration(milliseconds: 180),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: i == index ? selectedColor : Colors.transparent,
+                    color: (i == index ? selectedColor : Colors.transparent)
+                        .surfaceTone,
                     borderRadius: BorderRadius.circular(height / 2),
                   ),
                   child: Text(
@@ -282,7 +246,7 @@ class PillSegmented extends StatelessWidget {
                     style: mt(
                       size: fontSize,
                       weight: i == index ? FontWeight.w700 : FontWeight.w600,
-                      color: i == index ? Colors.white : MC.ink,
+                      color: i == index ? Colors.white.textTone : MC.ink.textTone,
                     ),
                   ),
                 ),
@@ -322,16 +286,9 @@ class GradientButton extends StatelessWidget {
         height: height,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(height / 2),
-          gradient: const LinearGradient(colors: [MC.gradA, MC.gradB]),
-          boxShadow: glow
-              ? [
-                  BoxShadow(
-                    color: MC.gradB.withValues(alpha: .35),
-                    blurRadius: 18,
-                    offset: const Offset(0, 8),
-                  ),
-                ]
-              : null,
+          gradient: LinearGradient(
+            colors: [MC.gradA.surfaceTone, MC.gradB.surfaceTone],
+          ),
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -340,12 +297,12 @@ class GradientButton extends StatelessWidget {
             onTap: enabled ? onTap : null,
             child: Center(
               child: loading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.4,
-                        color: Colors.white,
+                        color: Colors.white.textTone,
                       ),
                     )
                   : Text(
@@ -353,7 +310,7 @@ class GradientButton extends StatelessWidget {
                       style: mt(
                         size: fontSize,
                         weight: FontWeight.w700,
-                        color: Colors.white,
+                        color: Colors.white.textTone,
                       ),
                     ),
             ),
@@ -388,9 +345,9 @@ class OutlineBlueButton extends StatelessWidget {
       child: Container(
         height: height,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Colors.white.surfaceTone,
           borderRadius: BorderRadius.circular(height / 2),
-          border: Border.all(color: color, width: 1.2),
+          border: Border.all(color: color.lineTone, width: 1.2),
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -400,7 +357,11 @@ class OutlineBlueButton extends StatelessWidget {
             child: Center(
               child: Text(
                 label,
-                style: mt(size: fontSize, weight: FontWeight.w700, color: color),
+                style: mt(
+                  size: fontSize,
+                  weight: FontWeight.w700,
+                  color: color,
+                ),
               ),
             ),
           ),
@@ -424,7 +385,11 @@ class ChoicePill extends StatelessWidget {
     this.fontSize = 13,
     this.shadow = false,
     this.icon,
+    this.fillColor,
   });
+
+  /// Bila diisi, pilihan aktif berisi warna ini (teks putih), mis. oranye Market.
+  final Color? fillColor;
 
   final String label;
   final bool selected;
@@ -441,7 +406,11 @@ class ChoicePill extends StatelessWidget {
     final Color bg;
     final Color fg;
     final Color border;
-    if (selected && filled) {
+    if (selected && fillColor != null) {
+      bg = fillColor!;
+      fg = Colors.white;
+      border = fillColor!;
+    } else if (selected && filled) {
       bg = MC.iosBlue;
       fg = Colors.white;
       border = MC.iosBlue;
@@ -450,8 +419,8 @@ class ChoicePill extends StatelessWidget {
       fg = MC.blue;
       border = MC.blue;
     } else {
-      bg = Colors.white;
-      fg = MC.ink;
+      bg = Colors.white.surfaceTone;
+      fg = MC.ink.textTone;
       border = const Color(0xFFE2E8F0);
     }
     return GestureDetector(
@@ -461,31 +430,33 @@ class ChoicePill extends StatelessWidget {
         height: height,
         padding: EdgeInsets.symmetric(horizontal: horizontal),
         decoration: BoxDecoration(
-          color: bg,
+          color: bg.surfaceTone,
           borderRadius: BorderRadius.circular(height / 2),
-          border: Border.all(color: border, width: selected && !filled ? 1.4 : 1),
-          boxShadow: shadow ? softShadow(.05, 10) : null,
+          border: Border.all(
+            color: border.lineTone,
+            width: selected && !filled ? 1.4 : 1,
+          ),
         ),
         // widthFactor: 1 -> lebar mengikuti isi (penting di dalam Wrap).
         child: Center(
           widthFactor: 1,
           child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              AppIcon(icon, size: 18, color: fg),
-              const SizedBox(width: 6),
-            ],
-            Text(
-              label,
-              style: mt(
-                size: fontSize,
-                weight: selected ? FontWeight.w700 : FontWeight.w600,
-                color: fg,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                AppIcon(icon, size: 18, color: fg),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: mt(
+                  size: fontSize,
+                  weight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: fg,
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );
@@ -503,13 +474,27 @@ class ListingStyle {
 ListingStyle listingStyleOf(ListingType t) {
   switch (t) {
     case ListingType.sell:
-      return const ListingStyle(Color(0xFFFFE8DA), Color(0xFF9A3412), MC.orange);
+      return const ListingStyle(
+        Color(0xFFD9480F),
+        Colors.white,
+        MC.orange,
+      );
     case ListingType.rent:
-      return const ListingStyle(Color(0xFFFEF3C7), Color(0xFF92400E), MC.orange);
+      return const ListingStyle(
+        Color(0xFFD97706),
+        Colors.white,
+        MC.orange,
+      );
+    case ListingType.free:
+      return const ListingStyle(
+        Color(0xFF16A34A),
+        Colors.white,
+        Color(0xFF16A34A),
+      );
   }
 }
 
-/// Pil jenis di kartu hasil pencarian.
+/// Label jenis di kartu hasil pencarian (bergaya tag postingan).
 class ListingPill extends StatelessWidget {
   const ListingPill({super.key, required this.type});
 
@@ -519,14 +504,16 @@ class ListingPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = listingStyleOf(type);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
       decoration: BoxDecoration(
         color: s.bg,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        type == ListingType.rent ? 'Sewa' : 'Jual',
-        style: mt(size: 11, weight: FontWeight.w700, color: s.fg),
+        type == ListingType.rent
+            ? 'Sewa'
+            : (type == ListingType.free ? 'Gratis' : 'Jual'),
+        style: mt(size: 10.5, weight: FontWeight.w600, color: s.fg),
       ),
     );
   }
@@ -552,12 +539,15 @@ class PeachPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: color,
+      color: color.surfaceTone,
       child: Center(
         child: Container(
           width: circle,
           height: circle,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: circleColor),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: circleColor.surfaceTone,
+          ),
           child: AppIcon(FeatureIcons.image, size: iconSize, color: iconColor),
         ),
       ),
@@ -573,12 +563,16 @@ class ProductMedia extends StatelessWidget {
     this.index = 0,
     this.circle = 64,
     this.iconSize = 28,
+    this.thumb = false,
   });
 
   final Product product;
   final int index;
   final double circle;
   final double iconSize;
+
+  /// Pakai thumbnail (grid/daftar) bila ada, bukan gambar penuh.
+  final bool thumb;
 
   @override
   Widget build(BuildContext context) {
@@ -590,9 +584,12 @@ class ProductMedia extends StatelessWidget {
         errorBuilder: (_, _, _) => placeholder,
       );
     }
-    if (index < product.imageUrls.length && product.imageUrls[index].isNotEmpty) {
+    final urls = thumb && product.thumbUrls.length == product.imageUrls.length
+        ? product.thumbUrls
+        : product.imageUrls;
+    if (index < urls.length && urls[index].isNotEmpty) {
       return Image.network(
-        product.imageUrls[index],
+        urls[index],
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => placeholder,
       );
@@ -621,7 +618,7 @@ TextSpan highlightSpan(
     spans.add(
       TextSpan(
         text: text.substring(i, i + q.length),
-        style: base.copyWith(color: highlight),
+        style: base.copyWith(color: highlight.textTone),
       ),
     );
     start = i + q.length;
@@ -632,7 +629,12 @@ TextSpan highlightSpan(
 
 /// Tanda × yang digambar manual (tidak bergantung pada font ikon).
 class XMark extends StatelessWidget {
-  const XMark({super.key, this.size = 12, this.color = MC.blue, this.stroke = 2});
+  const XMark({
+    super.key,
+    this.size = 12,
+    this.color = MC.blue,
+    this.stroke = 2,
+  });
 
   final double size;
   final Color color;
@@ -656,7 +658,7 @@ class _XMarkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = color
+      ..color = color.textTone
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(Offset.zero, Offset(size.width, size.height), p);

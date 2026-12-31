@@ -1,4 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/glass_sort_menu.dart';
+
+import 'dart:ui' show ImageFilter;
+
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,6 +31,12 @@ import '../widgets/post_card.dart';
 import '../widgets/post_card_skeleton.dart';
 import '../widgets/post_navigation.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
+import 'package:go_router/go_router.dart';
+import 'package:wts/shared/widgets/common_widgets.dart'
+    show EmptyState, EmptyMascots;
 
 /// Detail postingan + komentar. [initial] (bila ada) langsung ditampilkan
 /// sementara data terbaru dimuat.
@@ -40,6 +53,7 @@ class PostDetailScreen extends ConsumerStatefulWidget {
 class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   Post? _post;
   String? _postError;
+  bool _postGone = false;
 
   List<Comment>? _comments;
   bool _commentsLoading = true;
@@ -88,6 +102,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
           _postError = e.message;
           if (e.code == 'not_found') {
             _post = null;
+            _postGone = true;
           }
         });
       }
@@ -124,7 +139,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(glassSnackBar(message));
   }
 
   Future<void> _votePost(int direction) async {
@@ -447,63 +462,69 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     }
   }
 
-  Future<void> _pickSort() async {
-    final picked = await showOptionPicker(
-      context,
-      title: 'Urutkan komentar',
-      options: [for (final s in CommentSort.values) s.label],
-      selected: _sort.label,
+  Future<void> _pickSort(BuildContext button) async {
+    final picked = await showGlassSortMenu<CommentSort>(
+      button,
+      values: CommentSort.values,
+      selected: _sort,
+      labelOf: (s) => s.label,
     );
     if (picked != null && mounted) {
-      setState(
-        () => _sort = CommentSort.values.firstWhere((s) => s.label == picked),
-      );
+      setState(() => _sort = picked);
     }
   }
+
+  static const double _barHeight = 62;
 
   @override
   Widget build(BuildContext context) {
     final post = _post;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.white.surfaceTone,
       body: SafeArea(
         bottom: false,
-        child: Column(
+        // Isi memenuhi layar; top bar dan input mengambang di atasnya.
+        child: Stack(
           children: [
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFFF1F3FB), Colors.white],
-                ),
-                border: Border(
-                  bottom: BorderSide(color: Color(0xFFE9EDF6)),
-                ),
-              ),
-              padding: const EdgeInsets.fromLTRB(14, 8, 16, 10),
-              child: Row(
-                children: [
-                  HomeCircleButton(
-                    icon: Icons.chevron_left_rounded,
-                    iconSize: 32,
-                    size: 48,
-                    tooltip: 'Kembali',
-                    onTap: () => Navigator.of(context).maybePop(),
+            Positioned.fill(
+              child: post == null
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: _barHeight),
+                      child: _body(post),
+                    )
+                  : _body(post),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: Container(
+                    height: _barHeight,
+                    color: Colors.white.withValues(alpha: 0.7).surfaceTone,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        const WtsBackButton(),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Postingan',
+                          style: HomeText.s(22, weight: FontWeight.w800),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 14),
-                  Text(
-                    'Postingan',
-                    style: HomeText.s(22, weight: FontWeight.w700),
-                  ),
-                ],
+                ),
               ),
             ),
-            Expanded(child: _body(post)),
             if (post != null)
-              ColoredBox(
-                color: Colors.white,
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
                 child: SafeArea(top: false, child: _composer(post)),
               ),
           ],
@@ -531,6 +552,16 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
   Widget _body(Post? post) {
     if (post == null) {
+      if (_postGone) {
+        return EmptyState(
+          mascot: EmptyMascots.post,
+          title: 'Postingan Tidak Tersedia',
+          message:
+              'Postingan yang kamu cari mungkin sudah dihapus atau tidak ada.',
+          actionLabel: 'Kembali ke beranda',
+          onAction: () => context.go('/home'),
+        );
+      }
       if (_postError != null) {
         return SingleChildScrollView(
           child: FeedError(message: _postError!, onRetry: _load),
@@ -542,13 +573,17 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final comments = _comments;
 
     return ColoredBox(
-      color: Colors.white,
+      color: Colors.white.surfaceTone,
       child: RefreshIndicator(
         onRefresh: _load,
+        edgeOffset: _barHeight,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.zero,
+          padding: EdgeInsets.only(
+            top: _barHeight,
+            bottom: 100 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             PostCard(
               post: post,
@@ -576,16 +611,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             ),
             Container(
               height: 1,
-              decoration: const BoxDecoration(
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x141E3A8A),
-                    blurRadius: 6,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-                color: Color(0xFFE9EDF6),
-              ),
+              decoration: BoxDecoration(color: Color(0xFFE9EDF6).surfaceTone),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 8, 6),
@@ -597,32 +623,34 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                   ),
                   const Spacer(),
                   if (comments != null && comments.length > 1)
-                    InkWell(
-                      onTap: _pickSort,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const WIcon(
-                              Icons.swap_vert_rounded,
-                              size: 18,
-                              color: Color(0xFF334155),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _sort.label,
-                              style: HomeText.s(
-                                14,
-                                weight: FontWeight.w500,
-                                color: const Color(0xFF334155),
+                    Builder(
+                      builder: (button) => InkWell(
+                        onTap: () => _pickSort(button),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              WIcon(
+                                Icons.swap_vert_rounded,
+                                size: 18,
+                                color: Color(0xFF334155).textTone,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 4),
+                              Text(
+                                _sort.label,
+                                style: HomeText.s(
+                                  14,
+                                  weight: FontWeight.w500,
+                                  color: Color(0xFF334155).textTone,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -641,10 +669,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
 
   Widget _commentsSection(Post post, List<Comment>? comments) {
     if (_commentsLoading && comments == null) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
-      );
+      return Skeleton.list(count: 3);
     }
     if (_commentsError != null && comments == null) {
       return Padding(
@@ -654,7 +679,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
             Text(
               _commentsError!,
               textAlign: TextAlign.center,
-              style: HomeText.s(14, color: HomeColors.danger),
+              style: HomeText.s(14, color: HomeColors.danger.textTone),
             ),
             TextButton(
               onPressed: _loadComments,
@@ -669,10 +694,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Column(
           children: [
-            const WIcon(
+            WIcon(
               Icons.chat_bubble_outline_rounded,
               size: 40,
-              color: HomeColors.faint,
+              color: HomeColors.faint.textTone,
             ),
             const SizedBox(height: 8),
             Text(
@@ -683,7 +708,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
               post.isClosed
                   ? 'Komentar sudah ditutup.'
                   : 'Jadilah yang pertama berkomentar.',
-              style: HomeText.s(13, color: HomeColors.muted),
+              style: HomeText.s(13, color: HomeColors.muted.textTone),
             ),
           ],
         ),
@@ -697,8 +722,7 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       onVote: _voteComment,
       onReply: post.isClosed ? null : _startReply,
       onMenu: _commentMenu,
-      onAuthorTap: (c) =>
-          openAuthorProfile(context, c.authorUsername ?? ''),
+      onAuthorTap: (c) => openAuthorProfile(context, c.authorUsername ?? ''),
     );
   }
 }

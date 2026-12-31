@@ -1,3 +1,4 @@
+import 'package:wts/core/theme/dark_palette.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -59,13 +60,10 @@ abstract final class WtsIcons {
 
   static const WtsIcon arrowBigDown = WtsIcon('$_dir/arrow-big-down-black.svg');
   static const WtsIcon arrowBigUp = WtsIcon('$_dir/arrow-big-up-black.svg');
-  static const WtsIcon arrowBigUpBlue = WtsIcon('$_dir/arrow-big-up-blue.svg');
-  static const WtsIcon arrowDown = WtsIcon('$_dir/arrow-down.svg');
   static const WtsIcon arrowUpDown = WtsIcon('$_dir/arrow-up-down.svg');
   static const WtsIcon arrowUpLeft = WtsIcon('$_dir/arrow-up-left.svg');
   static const WtsIcon badgeCheck = WtsIcon('$_dir/badge-check.svg');
   static const WtsIcon bell = WtsIcon('$_dir/bell-gray-20-64748b.svg');
-  static const WtsIcon bellDot = WtsIcon('$_dir/bell-dot.svg');
   static const WtsIcon bookmark = WtsIcon('$_dir/bookmark-black.svg');
   static const WtsIcon bookmarkFilled = WtsIcon('$_dir/bookmark-filled.svg');
   static const WtsIcon calendar = WtsIcon('$_dir/calendar-days.svg');
@@ -79,76 +77,61 @@ abstract final class WtsIcons {
   static const WtsIcon chevronLeft = WtsIcon('$_dir/chevron-left-dark-20-1e293b.svg');
   static const WtsIcon chevronRight = WtsIcon('$_dir/chevron-right-lightgray-20-94a3b8-sw1_83333.svg');
   static const WtsIcon chevronUp = WtsIcon('$_dir/chevron-up-black-24.svg');
-  static const WtsIcon circle = WtsIcon('$_dir/circle.svg');
   static const WtsIcon circleAlert = WtsIcon('$_dir/circle-alert.svg');
   static const WtsIcon circleCheck = WtsIcon('$_dir/circle-check-green.svg');
   static const WtsIcon circleHelp = WtsIcon('$_dir/circle-help.svg');
-  static const WtsIcon circlePlus = WtsIcon('$_dir/circle-plus-blue.svg');
   static const WtsIcon circleX = WtsIcon('$_dir/circle-x.svg');
   static const WtsIcon clock = WtsIcon('$_dir/clock-dark-14.svg');
   static const WtsIcon copy = WtsIcon('$_dir/copy-blue.svg');
   static const WtsIcon download = WtsIcon('$_dir/download.svg');
   static const WtsIcon ellipsis = WtsIcon('$_dir/ellipsis-black-24.svg');
   static const WtsIcon eye = WtsIcon('$_dir/eye-indigo-20-4f46e5.svg');
+  static const WtsIcon eyeClosed = WtsIcon('$_dir/eye-closed.svg');
   static const WtsIcon fileText = WtsIcon('$_dir/file-text-brown.svg');
   static const WtsIcon flag = WtsIcon('$_dir/flag-red-24-ff383c.svg');
   static const WtsIcon funnel = WtsIcon('$_dir/funnel.svg');
   static const WtsIcon globe = WtsIcon('$_dir/globe.svg');
   static const WtsIcon gripDots = WtsIcon('$_dir/grip-dots.svg');
-  static const WtsIcon hash = WtsIcon('$_dir/hash.svg');
-  static const WtsIcon hatGlasses = WtsIcon('$_dir/hat-glasses.svg');
   static const WtsIcon heart = WtsIcon('$_dir/heart-dark-16.svg');
   static const WtsIcon heartFilled = WtsIcon('$_dir/heart-filled.svg');
   static const WtsIcon home = WtsIcon('$_dir/home-gray.svg');
   static const WtsIcon image = WtsIcon('$_dir/image-dark-28-334155.svg');
-  static const WtsIcon imageOff = WtsIcon('$_dir/image-off.svg');
   static const WtsIcon info = WtsIcon('$_dir/info-blue-20-2b5bf6.svg');
   static const WtsIcon lock = WtsIcon('$_dir/lock-navy.svg');
   static const WtsIcon lockGray = WtsIcon('$_dir/lock-gray.svg');
-  static const WtsIcon lockOff = WtsIcon('$_dir/lock-off.svg');
+  static const WtsIcon lockOpen = WtsIcon('$_dir/lock-open.svg');
   static const WtsIcon logOut = WtsIcon('$_dir/log-out.svg');
   static const WtsIcon mail = WtsIcon('$_dir/mail-blue.svg');
   static const WtsIcon mapPin = WtsIcon('$_dir/map-pin-rose.svg');
   static const WtsIcon messageDot = WtsIcon('$_dir/message-square-dot.svg');
-  static const WtsIcon messageMore = WtsIcon('$_dir/message-circle-more-blue-24.svg');
   static const WtsIcon minus = WtsIcon('$_dir/minus-dark-20-475569-sw2_08333.svg');
-  static const WtsIcon number12 = WtsIcon('$_dir/number-12-navy.svg');
   static const WtsIcon package = WtsIcon('$_dir/package.svg');
   static const WtsIcon pen = WtsIcon('$_dir/pen-blue-24.svg');
   static const WtsIcon plug = WtsIcon('$_dir/plug.svg');
   static const WtsIcon plus = WtsIcon('$_dir/plus-dark-24-334155-sw2_2.svg');
-  static const WtsIcon plusWhite = WtsIcon('$_dir/plus-white-20-sw2_08333.svg');
   static const WtsIcon reply = WtsIcon('$_dir/reply-dark.svg');
   static const WtsIcon search = WtsIcon('$_dir/search-dark-24.svg');
   static const WtsIcon send = WtsIcon('$_dir/send-gray.svg');
   static const WtsIcon settings = WtsIcon('$_dir/settings-black-24-sw2.svg');
   static const WtsIcon share = WtsIcon('$_dir/share.svg');
-  static const WtsIcon shareNodes = WtsIcon('$_dir/share-nodes.svg');
   static const WtsIcon shield = WtsIcon('$_dir/shield-check-blue.svg');
   static const WtsIcon shieldCheck = WtsIcon('$_dir/shield-check-green.svg');
   static const WtsIcon shoppingBag = WtsIcon('$_dir/shopping-bag-dark.svg');
-  static const WtsIcon smile = WtsIcon('$_dir/smile.svg');
-  static const WtsIcon sparkle = WtsIcon('$_dir/sparkle-indigo.svg');
   static const WtsIcon squarePen = WtsIcon('$_dir/square-pen.svg');
-  static const WtsIcon starCircle = WtsIcon('$_dir/star-circle.svg');
   static const WtsIcon store = WtsIcon('$_dir/store-gray-20.svg');
   static const WtsIcon sun = WtsIcon('$_dir/sun.svg');
   static const WtsIcon tag = WtsIcon('$_dir/tag-gray.svg');
   static const WtsIcon trash = WtsIcon('$_dir/trash.svg');
-  static const WtsIcon triangleUp = WtsIcon('$_dir/triangle-up-broken.svg');
   static const WtsIcon user = WtsIcon('$_dir/user-gray-20-64748b-sw1_66667.svg');
-  static const WtsIcon users = WtsIcon('$_dir/users.svg');
   static const WtsIcon x = WtsIcon('$_dir/x-navy.svg');
   static const WtsIcon zap = WtsIcon('$_dir/zap-amber-20-f59e0b-sw1_66667.svg');
 
   // Logo & ubin berwarna (warna asli dipertahankan).
   static const WtsIcon facebook = WtsIcon('$_dir/facebook.svg', tintable: false);
-  static const WtsIcon google = WtsIcon('$_dir/google.svg', tintable: false);
   static const WtsIcon instagram = WtsIcon('$_dir/instagram.svg', tintable: false);
   static const WtsIcon whatsapp = WtsIcon('$_dir/whatsapp.svg', tintable: false);
   static const WtsIcon clockTile = WtsIcon('$_dir/clock-tile.svg', tintable: false);
   static const WtsIcon heartTile = WtsIcon('$_dir/heart-tile.svg', tintable: false);
-  static const WtsIcon linkTile = WtsIcon('$_dir/link-tile.svg', tintable: false);
   static const WtsIcon messageMoreTile = WtsIcon('$_dir/message-circle-more-tile.svg', tintable: false);
   static const WtsIcon shieldCheckTile = WtsIcon('$_dir/shield-check-tile.svg', tintable: false);
   static const WtsIcon shoppingBagTile = WtsIcon('$_dir/shopping-bag-tile.svg', tintable: false);
@@ -191,7 +174,6 @@ abstract final class WtsIcons {
     Icons.filter_alt_outlined: funnel,
     Icons.flag_outlined: flag,
     Icons.forum_outlined: chat,
-    Icons.groups_outlined: users,
     Icons.help_outline_rounded: circleHelp,
     Icons.history_rounded: clock,
     Icons.home_rounded: home,
@@ -204,17 +186,14 @@ abstract final class WtsIcons {
     Icons.location_on_outlined: mapPin,
     Icons.lock_outline_rounded: lock,
     Icons.lock_person_outlined: lock,
+    Icons.lock_open_rounded: lockOpen,
+    Icons.phonelink_lock_outlined: lock,
     Icons.logout_rounded: logOut,
     Icons.mail_outline_rounded: mail,
-    Icons.masks_outlined: hatGlasses,
     Icons.more_horiz_rounded: ellipsis,
     Icons.north_west_rounded: arrowUpLeft,
     Icons.notifications_none_rounded: bell,
     Icons.notifications_rounded: bell,
-    Icons.person_off_outlined: user,
-    Icons.person_outline_rounded: user,
-    Icons.person_rounded: user,
-    Icons.person_search_rounded: user,
     Icons.photo_camera_outlined: camera,
     Icons.photo_camera_rounded: camera,
     Icons.photo_library_outlined: image,
@@ -268,7 +247,7 @@ class AppIcon extends StatelessWidget {
     }
     final material = icon.material;
     if (material != null) {
-      return Icon(material, size: s, color: c, semanticLabel: semanticLabel);
+      return Icon(material, size: s, color: c.textTone, semanticLabel: semanticLabel);
     }
     // Dibungkus Center(widthFactor/heightFactor: 1) supaya ikon tetap [s] x [s]
     // walau induknya kotak berukuran tetap (mis. SizedBox 52x48, FAB 56x56).
@@ -282,7 +261,7 @@ class AppIcon extends StatelessWidget {
       fit: BoxFit.contain,
       semanticsLabel: semanticLabel,
       colorFilter: icon.tintable && c != null
-          ? ColorFilter.mode(c, BlendMode.srcIn)
+          ? ColorFilter.mode(c.textTone, BlendMode.srcIn)
           : null,
     );
     if (icon.dx != 0 || icon.dy != 0) {
@@ -347,7 +326,7 @@ class WIcon extends StatelessWidget {
     return Icon(
       data,
       size: size,
-      color: color,
+      color: color.textTone,
       semanticLabel: semanticLabel,
       textDirection: textDirection,
     );

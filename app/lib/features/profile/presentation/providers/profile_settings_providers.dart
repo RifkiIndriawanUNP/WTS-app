@@ -1,15 +1,11 @@
-import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wts/features/chat/presentation/dm_providers.dart';
 
 /// Siapa yang boleh memulai obrolan baru dengan pengguna.
 enum ChatAudience {
   everyone(
     'Semua mahasiswa',
     'Mahasiswa terverifikasi mana pun bisa mengirim pesan.',
-  ),
-  itemsAndPostsOnly(
-    'Hanya dari barang atau postinganku',
-    'Pesan hanya bisa dimulai lewat tombol Chat Penjual atau dari komentar di postinganmu.',
   ),
   nobody(
     'Tidak ada',
@@ -20,6 +16,25 @@ enum ChatAudience {
 
   final String title;
   final String description;
+}
+
+/// Pilihan tema di Pengaturan: Terang, Gelap, atau mengikuti sistem (HP).
+enum ThemePref {
+  light('Terang'),
+  dark('Gelap'),
+  system('Sistem');
+
+  const ThemePref(this.label);
+  final String label;
+}
+
+/// Bahasa aplikasi di Pengaturan (ID / EN). Hanya preferensi lokal.
+enum AppLanguage {
+  id('ID'),
+  en('EN');
+
+  const AppLanguage(this.label);
+  final String label;
 }
 
 /// Titik temu favorit untuk COD. Yang pertama dalam daftar = utama.
@@ -36,7 +51,8 @@ class ProfileSettings {
     this.notifCod = true,
     this.notifPosts = true,
     this.anonymousByDefault = false,
-    this.darkMode = false,
+    this.themePref = ThemePref.light,
+    this.language = AppLanguage.id,
     this.chatAudience = ChatAudience.everyone,
     this.quickReplies = _defaultReplies,
     this.meetupPoints = _defaultPoints,
@@ -65,9 +81,9 @@ class ProfileSettings {
   final bool notifPosts;
   final bool anonymousByDefault;
 
-  /// Disimpan di sini; `MaterialApp.themeMode` perlu membacanya (lihat catatan
-  /// integrasi).
-  final bool darkMode;
+  /// Dibaca aplikasi lewat [themePrefProvider] (lihat core/theme/dark_filter.dart).
+  final ThemePref themePref;
+  final AppLanguage language;
   final ChatAudience chatAudience;
   final List<String> quickReplies;
   final List<MeetupPoint> meetupPoints;
@@ -77,7 +93,8 @@ class ProfileSettings {
     bool? notifCod,
     bool? notifPosts,
     bool? anonymousByDefault,
-    bool? darkMode,
+    ThemePref? themePref,
+    AppLanguage? language,
     ChatAudience? chatAudience,
     List<String>? quickReplies,
     List<MeetupPoint>? meetupPoints,
@@ -87,7 +104,8 @@ class ProfileSettings {
       notifCod: notifCod ?? this.notifCod,
       notifPosts: notifPosts ?? this.notifPosts,
       anonymousByDefault: anonymousByDefault ?? this.anonymousByDefault,
-      darkMode: darkMode ?? this.darkMode,
+      themePref: themePref ?? this.themePref,
+      language: language ?? this.language,
       chatAudience: chatAudience ?? this.chatAudience,
       quickReplies: quickReplies ?? this.quickReplies,
       meetupPoints: meetupPoints ?? this.meetupPoints,
@@ -99,16 +117,45 @@ class ProfileSettings {
 /// Saat integrasi, ganti isi method dengan pemanggilan repository.
 class ProfileSettingsController extends Notifier<ProfileSettings> {
   @override
-  ProfileSettings build() => const ProfileSettings();
+  ProfileSettings build() {
+    Future.microtask(_loadAudience);
+    return const ProfileSettings();
+  }
+
+  /// Privasi DM tersimpan di server (kolom profiles.dm_privacy: all / none).
+  Future<void> _loadAudience() async {
+    try {
+      final enabled = await ref.read(dmRepositoryProvider).loadDmEnabled();
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        chatAudience: enabled ? ChatAudience.everyone : ChatAudience.nobody,
+      );
+    } catch (_) {
+      // Tetap memakai nilai bawaan bila gagal dimuat.
+    }
+  }
 
   void setNotifChat(bool v) => state = state.copyWith(notifChat: v);
   void setNotifCod(bool v) => state = state.copyWith(notifCod: v);
   void setNotifPosts(bool v) => state = state.copyWith(notifPosts: v);
   void setAnonymousByDefault(bool v) =>
       state = state.copyWith(anonymousByDefault: v);
-  void setDarkMode(bool v) => state = state.copyWith(darkMode: v);
-  void setChatAudience(ChatAudience v) =>
-      state = state.copyWith(chatAudience: v);
+  void setThemePref(ThemePref v) => state = state.copyWith(themePref: v);
+  void setLanguage(AppLanguage v) => state = state.copyWith(language: v);
+  void setChatAudience(ChatAudience v) {
+    final before = state.chatAudience;
+    state = state.copyWith(chatAudience: v);
+    Future<void>(() async {
+      try {
+        await ref
+            .read(dmRepositoryProvider)
+            .setDmEnabled(v == ChatAudience.everyone);
+      } catch (_) {
+        // Gagal tersimpan: kembalikan pilihan lama.
+        if (ref.mounted) state = state.copyWith(chatAudience: before);
+      }
+    });
+  }
 
   // ----- chat cepat -----
 
@@ -182,10 +229,7 @@ final profileSettingsProvider =
       ProfileSettingsController.new,
     );
 
-/// Mode tema untuk `MaterialApp.themeMode`. Sambungkan di app:
-/// `themeMode: ref.watch(appThemeModeProvider)` (app perlu ConsumerWidget).
-final appThemeModeProvider = Provider<ThemeMode>(
-  (ref) => ref.watch(profileSettingsProvider.select((s) => s.darkMode))
-      ? ThemeMode.dark
-      : ThemeMode.light,
+/// Pilihan tema yang dipakai aplikasi (Terang / Gelap / Sistem).
+final themePrefProvider = Provider<ThemePref>(
+  (ref) => ref.watch(profileSettingsProvider.select((s) => s.themePref)),
 );

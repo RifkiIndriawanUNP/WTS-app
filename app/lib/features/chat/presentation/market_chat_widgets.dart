@@ -782,6 +782,7 @@ class ScheduleCard extends StatelessWidget {
     required this.meetAt,
     required this.place,
     required this.departEnabled,
+    required this.departOpensAt,
     required this.departed,
     required this.onChange,
     required this.onDepart,
@@ -790,8 +791,9 @@ class ScheduleCard extends StatelessWidget {
   final DateTime meetAt;
   final String place;
 
-  /// Tombol "Berangkat" sudah boleh ditekan (1 jam sebelum waktu temu).
+  /// Tombol "Berangkat" sudah boleh ditekan (mulai H-3 jam).
   final bool departEnabled;
+  final DateTime departOpensAt;
 
   /// Saya sudah menekan Berangkat.
   final bool departed;
@@ -828,7 +830,6 @@ class ScheduleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final opens = meetAt.subtract(const Duration(hours: 1));
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
@@ -936,7 +937,7 @@ class ScheduleCard extends StatelessWidget {
           ),
           _bullet(
             FeatureIcons.clock,
-            'Tombol Berangkat aktif ${slotLabel(opens)}',
+            'Tombol Berangkat aktif ${slotLabel(departOpensAt)}',
           ),
           _bullet(
             FeatureIcons.tag,
@@ -1513,7 +1514,14 @@ class MarketInputPanel extends StatefulWidget {
     required this.onAttach,
     this.reply,
     this.onCloseReply,
+    this.dealLabel,
+    this.onDeal,
   });
+
+  /// Pintasan "Sepakat": langsung mengirim kesepakatan dengan harga barang.
+  /// null = tidak ditampilkan.
+  final String? dealLabel;
+  final Future<void> Function()? onDeal;
 
   final List<String> defaults;
   final Future<void> Function(String text) onSend;
@@ -1529,6 +1537,50 @@ class _MarketInputPanelState extends State<MarketInputPanel> {
   final _controller = TextEditingController();
   final List<String> _custom = [];
   bool _expanded = false;
+  bool _dealing = false;
+
+  Future<void> _deal() async {
+    if (_dealing) return; // cegah kirim ganda
+    setState(() => _dealing = true);
+    try {
+      await widget.onDeal?.call();
+    } finally {
+      if (mounted) setState(() => _dealing = false);
+    }
+  }
+
+  Widget _dealChip(String label) {
+    return GestureDetector(
+      onTap: _deal,
+      child: Opacity(
+        opacity: _dealing ? .5 : 1,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            color: ChatColors.blue,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: ChatColors.blue),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const AppIcon(FeatureIcons.handshake,
+                  size: 16, color: Colors.white),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -1643,7 +1695,10 @@ class _MarketInputPanelState extends State<MarketInputPanel> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [for (final t in all) _chip(t)],
+              children: [
+                if (widget.dealLabel case final label?) _dealChip(label),
+                for (final t in all) _chip(t),
+              ],
             ),
             const SizedBox(height: 8),
             GestureDetector(
@@ -1678,6 +1733,10 @@ class _MarketInputPanelState extends State<MarketInputPanel> {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
+                  if (widget.dealLabel case final label?) ...[
+                    _dealChip(label),
+                    const SizedBox(width: 8),
+                  ],
                   for (final t in all) ...[_chip(t), const SizedBox(width: 8)],
                 ],
               ),
@@ -1778,6 +1837,155 @@ class _RatingSheetState extends State<_RatingSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// COD tanpa jadwal: bisa berangkat kapan saja, atau dijadwalkan.
+class DepartCard extends StatelessWidget {
+  const DepartCard({
+    super.key,
+    required this.place,
+    required this.onSchedule,
+    required this.onDepart,
+  });
+
+  final String place;
+  final VoidCallback onSchedule;
+  final VoidCallback onDepart;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(18),
+      decoration: chatCardDecoration(radius: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Harga sudah sepakat',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: ChatColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'COD di $place. Berangkat kapan saja, atau jadwalkan dulu '
+            'tanggal dan tempatnya.',
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: ChatColors.muted,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: ChatButton(
+                  label: 'Jadwalkan',
+                  filled: false,
+                  height: 50,
+                  onTap: onSchedule,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ChatButton(
+                  label: 'Berangkat',
+                  filled: true,
+                  height: 50,
+                  onTap: onDepart,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ringkasan kesepakatan (overlay saat maskot "Sepakat" diketuk).
+class DealSummaryCard extends StatelessWidget {
+  const DealSummaryCard({
+    super.key,
+    required this.price,
+    required this.place,
+    this.meetAt,
+    this.pending = false,
+  });
+
+  final int price;
+  final String place;
+  final DateTime? meetAt;
+
+  /// Harga masih menunggu persetujuan.
+  final bool pending;
+
+  Widget _row(WtsIcon icon, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          AppIcon(icon, size: 22, color: ChatColors.blue),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 62,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 12, color: ChatColors.muted),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: ChatColors.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final at = meetAt;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: chatCardDecoration(radius: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            pending ? 'Menunggu persetujuan' : 'Ringkasan kesepakatan',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: ChatColors.ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Divider(height: 1, color: ChatColors.line),
+          const SizedBox(height: 4),
+          _row(FeatureIcons.tag, 'Harga', price == 0 ? 'Gratis' : chatRp(price)),
+          if (at != null)
+            _row(
+              FeatureIcons.calendarDays,
+              'Waktu',
+              '${dayLong(at)} · ${dotClock(at)}',
+            ),
+          _row(FeatureIcons.pin, 'Tempat', place),
+        ],
       ),
     );
   }

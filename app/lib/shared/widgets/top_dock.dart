@@ -1,6 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/liquid_glass.dart';
+import 'package:wts/shared/widgets/rubber_band.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:wts/shared/widgets/soft_ui.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// DOCK TOMBOL TOP BAR (gaya menu Market).
 ///
@@ -66,47 +70,151 @@ const double kDockPadV = 4;
 const double kDockWidth = 50;
 const double kDockRight = 14;
 
+/// Mengoordinasikan efek karet bersama antara [DockCapsule] dan semua
+/// [DockButton] yang sedang menempel di dalamnya, supaya kapsul dan ikon
+/// ikut tertarik dan memantul sebagai satu kesatuan.
+class DockElastic {
+  final ValueNotifier<Offset> pull = ValueNotifier(Offset.zero);
+  final ValueNotifier<bool> pressed = ValueNotifier(false);
+  double capsuleHeight = 0;
+
+  void Function(int pointer, Offset position)? _onHold;
+  void Function(PointerMoveEvent)? _onMove;
+  void Function([PointerEvent? event])? _onRelease;
+
+  void hold(int pointer, Offset position) => _onHold?.call(pointer, position);
+  void move(PointerMoveEvent e) => _onMove?.call(e);
+  void release([PointerEvent? e]) => _onRelease?.call(e);
+
+  void dispose() {
+    pull.dispose();
+    pressed.dispose();
+  }
+}
+
 /// Latar kapsul dock: tingginya mengikuti jumlah tombol yang menempel.
-class DockCapsule extends StatelessWidget {
-  const DockCapsule({super.key, required this.count, this.slots = 4});
+class DockCapsule extends StatefulWidget {
+  const DockCapsule({
+    super.key,
+    required this.count,
+    this.slots = 4,
+    this.elastic,
+  });
 
   final int count;
 
   /// Jumlah tombol maksimum (menentukan garis pemisah).
   final int slots;
 
+  final DockElastic? elastic;
+
+  @override
+  State<DockCapsule> createState() => _DockCapsuleState();
+}
+
+class _DockCapsuleState extends State<DockCapsule>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _back = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+  )..addListener(() {
+      final el = widget.elastic;
+      if (el == null) return;
+      el.pull.value = _from * (1 - Curves.easeOutBack.transform(_back.value));
+    });
+  Offset _from = Offset.zero;
+  Offset? _start;
+  int? _pointer;
+
+  double _band(double d) => d * RubberBand.maxPull / (d.abs() + 60);
+
+  void _attach(DockElastic? el) {
+    if (el == null) return;
+    el._onHold = (pointer, position) {
+      if (widget.count == 0) return;
+      _back.stop();
+      _pointer = pointer;
+      _start = position;
+      el.pressed.value = true;
+    };
+    el._onMove = (e) {
+      final s = _start;
+      if (s == null || e.pointer != _pointer) return;
+      final d = e.position - s;
+      el.pull.value = Offset(_band(d.dx), _band(d.dy));
+    };
+    el._onRelease = ([e]) {
+      if (e != null && _pointer != null && e.pointer != _pointer) return;
+      if (_start == null) return;
+      _start = null;
+      _pointer = null;
+      _from = el.pull.value;
+      _back.forward(from: 0);
+      el.pressed.value = false;
+    };
+  }
+
+  void _detach(DockElastic? el) {
+    if (el == null) return;
+    el._onHold = null;
+    el._onMove = null;
+    el._onRelease = null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _attach(widget.elastic);
+  }
+
+  @override
+  void didUpdateWidget(covariant DockCapsule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.elastic != widget.elastic) {
+      _detach(oldWidget.elastic);
+      _attach(widget.elastic);
+    }
+  }
+
+  @override
+  void dispose() {
+    _detach(widget.elastic);
+    _back.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     const ms = Duration(milliseconds: 360);
-    return IgnorePointer(
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 220),
-        opacity: count > 0 ? 1 : 0,
-        child: AnimatedContainer(
-          duration: ms,
-          curve: Curves.easeInOutCubic,
-          width: kDockWidth,
-          height: count == 0 ? 0 : count * kDockBtn + kDockPadV * 2,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: MC.peachButton.withValues(alpha: .97),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: Colors.white),
-            boxShadow: softShadow(.14, 18),
-          ),
+    final h = widget.count == 0 ? 0.0 : widget.count * kDockBtn + kDockPadV * 2;
+    final el = widget.elastic;
+    if (el != null) el.capsuleHeight = h;
+
+    Widget capsule = AnimatedOpacity(
+      duration: const Duration(milliseconds: 220),
+      opacity: widget.count > 0 ? 1 : 0,
+      child: AnimatedContainer(
+        duration: ms,
+        curve: Curves.easeInOutCubic,
+        width: kDockWidth,
+        height: h,
+        child: LiquidGlass(
+          visible: widget.count > 0,
+          elastic: false,
+          borderRadius: BorderRadius.circular(26),
           child: Stack(
             children: [
-              for (var i = 1; i < slots; i++)
+              for (var i = 1; i < widget.slots; i++)
                 Positioned(
                   left: 14,
                   right: 14,
                   top: kDockPadV + i * kDockBtn - .5,
                   child: AnimatedOpacity(
                     duration: ms,
-                    opacity: i < count ? 1 : 0,
+                    opacity: i < widget.count ? 1 : 0,
                     child: Container(
                       height: 1,
-                      color: MC.orange.withValues(alpha: .18),
+                      color: MC.orange.withValues(alpha: .18).surfaceTone,
                     ),
                   ),
                 ),
@@ -115,6 +223,33 @@ class DockCapsule extends StatelessWidget {
         ),
       ),
     );
+
+    if (el != null) {
+      capsule = ListenableBuilder(
+        listenable: Listenable.merge([el.pull, el.pressed]),
+        builder: (_, child) {
+          final pull = el.pull.value;
+          final pressedScale = el.pressed.value ? 0.97 : 1.0;
+          final wCap = kDockWidth;
+          final hCap = h < 40 ? 40.0 : h;
+          return Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..translateByDouble(pull.dx, pull.dy, 0, 1)
+              ..scaleByDouble(
+                pressedScale * (1 + pull.dx.abs() / wCap),
+                pressedScale * (1 + pull.dy.abs() / hCap),
+                1,
+                1,
+              ),
+            child: child,
+          );
+        },
+        child: capsule,
+      );
+    }
+
+    return IgnorePointer(child: capsule);
   }
 }
 
@@ -135,6 +270,7 @@ class DockButton extends StatefulWidget {
     required this.onTap,
     this.hint,
     this.showDot = false,
+    this.elastic,
   });
 
   final DockAnchor anchor;
@@ -150,6 +286,7 @@ class DockButton extends StatefulWidget {
   final VoidCallback onTap;
   final String? hint;
   final bool showDot;
+  final DockElastic? elastic;
 
   @override
   State<DockButton> createState() => DockButtonState();
@@ -172,9 +309,9 @@ class DockButtonState extends State<DockButton>
   int _lastSlot = 0;
 
   @override
-  void didUpdateWidget(covariant DockButton old) {
-    super.didUpdateWidget(old);
-    if (widget.docked != old.docked) {
+  void didUpdateWidget(covariant DockButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.docked != oldWidget.docked) {
       widget.docked ? _c.forward() : _c.reverse();
     }
   }
@@ -222,29 +359,19 @@ class DockButtonState extends State<DockButton>
     final top = originTop + (slotY - originTop) * t;
     final isBox = widget.hint != null;
 
-    return Positioned(
-      left: left,
-      top: top,
-      width: w,
-      height: h,
-      child: Opacity(
-        opacity: opacity,
+    final el = widget.elastic;
+    final canElastic = el != null && t >= 0.99;
+
+    Widget body = Opacity(
+      opacity: opacity,
+      child: LiquidGlass(
+        visible: t < .5,
+        elastic: false,
+        borderRadius: BorderRadius.circular(h / 2),
         child: Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: Color.lerp(
-              Colors.white.withValues(alpha: .92),
-              Colors.white.withValues(alpha: 0),
-              t,
-            ),
             borderRadius: BorderRadius.circular(h / 2),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: .10 * (1 - t)),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
           ),
           child: Material(
             type: MaterialType.transparency,
@@ -288,7 +415,7 @@ class DockButtonState extends State<DockButton>
                                       style: mt(
                                         size: 14,
                                         weight: FontWeight.w500,
-                                        color: MC.slateLight,
+                                        color: MC.slateLight.textTone,
                                       ),
                                     ),
                                   ),
@@ -300,7 +427,7 @@ class DockButtonState extends State<DockButton>
                       ),
                     )
                   else
-                    AppIcon(widget.icon, size: 22, color: MC.ink),
+                    AppIcon(widget.icon, size: 22, color: MC.ink.textTone),
                   if (widget.showDot)
                     Positioned(
                       right: 9,
@@ -308,8 +435,8 @@ class DockButtonState extends State<DockButton>
                       child: Container(
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(
-                          color: MC.orange,
+                        decoration: BoxDecoration(
+                          color: MC.orange.surfaceTone,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -320,6 +447,63 @@ class DockButtonState extends State<DockButton>
           ),
         ),
       ),
+    );
+
+    if (el != null && t >= 0.5) {
+      final hCap = el.capsuleHeight < 40 ? 40.0 : el.capsuleHeight;
+      final capCenterY = widget.dockTop + el.capsuleHeight / 2;
+      final origin = Offset(w / 2, capCenterY - top);
+      body = Listener(
+        onPointerMove: canElastic ? el.move : null,
+        onPointerUp: canElastic ? el.release : null,
+        onPointerCancel: canElastic ? el.release : null,
+        child: RawGestureDetector(
+          behavior: HitTestBehavior.translucent,
+          gestures: <Type, GestureRecognizerFactory>{
+            ElasticDragGuard:
+                GestureRecognizerFactoryWithHandlers<ElasticDragGuard>(
+              () => ElasticDragGuard(
+                canClaim: () => canElastic,
+                onHold: el.hold,
+                onCancel: () => el.release(),
+              ),
+              (instance) {
+                instance.canClaim = () => canElastic;
+                instance.onHold = el.hold;
+                instance.onCancel = () => el.release();
+              },
+            ),
+          },
+          child: ListenableBuilder(
+            listenable: Listenable.merge([el.pull, el.pressed]),
+            builder: (_, child) {
+              final pull = el.pull.value;
+              final pressedScale = el.pressed.value ? 0.97 : 1.0;
+              return Transform(
+                origin: origin,
+                transform: Matrix4.identity()
+                  ..translateByDouble(pull.dx, pull.dy, 0, 1)
+                  ..scaleByDouble(
+                    pressedScale * (1 + pull.dx.abs() / kDockWidth),
+                    pressedScale * (1 + pull.dy.abs() / hCap),
+                    1,
+                    1,
+                  ),
+                child: child,
+              );
+            },
+            child: body,
+          ),
+        ),
+      );
+    }
+
+    return Positioned(
+      left: left,
+      top: top,
+      width: w,
+      height: h,
+      child: body,
     );
   }
 }

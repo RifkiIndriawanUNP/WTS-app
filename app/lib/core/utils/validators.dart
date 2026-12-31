@@ -55,6 +55,26 @@ abstract final class Validators {
     return null;
   }
 
+  /// Samakan dengan config.toml: minimum_password_length = 8 dan
+  /// password_requirements = "lower_upper_letters_digits".
+  static final List<(String, bool Function(String))> passwordRules = [
+    ('Minimal 8 karakter', (v) => v.length >= 8),
+    ('Mengandung 1 angka', RegExp(r'[0-9]').hasMatch),
+    ('Mengandung 1 huruf besar', RegExp(r'[A-Z]').hasMatch),
+    ('Mengandung 1 huruf kecil', RegExp(r'[a-z]').hasMatch),
+  ];
+
+  static String? password(String? value) {
+    final v = value ?? '';
+    if (v.isEmpty) {
+      return 'Masukkan kata sandi';
+    }
+    if (!passwordRules.every((r) => r.$2(v))) {
+      return 'Kata sandi belum memenuhi syarat';
+    }
+    return null;
+  }
+
   static bool isAllowedImagePath(String path) {
     final dot = path.lastIndexOf('.');
     if (dot < 0) {

@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/profile_settings_providers.dart';
 import '../../../../shared/widgets/app_ui.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// "Siapa yang bisa chat kamu": pilih satu dari tiga opsi.
 class ChatPrivacyScreen extends ConsumerWidget {
@@ -16,6 +18,7 @@ class ChatPrivacyScreen extends ConsumerWidget {
     final controller = ref.read(profileSettingsProvider.notifier);
 
     return ProfileScaffold(
+      backgroundColor: Colors.white.surfaceTone,
       title: 'Siapa yang bisa chat kamu',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
@@ -25,10 +28,11 @@ class ChatPrivacyScreen extends ConsumerWidget {
             child: Text(
               'Atur siapa yang boleh memulai obrolan baru denganmu. '
               'Obrolan yang sudah ada tidak berubah.',
-              style: pjs(14.5, color: PC.muted, height: 1.45),
+              style: pjs(14.5, color: PC.muted.textTone, height: 1.45),
             ),
           ),
           PCard(
+            borderColor: Color(0xFFDDE3F3).lineTone,
             radius: 24,
             children: [
               for (final option in ChatAudience.values)
@@ -80,9 +84,10 @@ class _OptionRow extends StatelessWidget {
                 margin: const EdgeInsets.only(top: 1),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white,
+                  color: Colors.white.surfaceTone,
                   border: Border.all(
-                    color: selected ? PC.primary : const Color(0xFFCBD5E1),
+                    color: (selected ? PC.primary.lineTone : Color(0xFFCBD5E1).lineTone)
+                        .lineTone,
                     width: selected ? 2 : 1.6,
                   ),
                 ),
@@ -91,8 +96,8 @@ class _OptionRow extends StatelessWidget {
                         child: Container(
                           width: 12,
                           height: 12,
-                          decoration: const BoxDecoration(
-                            color: PC.primary,
+                          decoration: BoxDecoration(
+                            color: PC.primary.surfaceTone,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -111,7 +116,7 @@ class _OptionRow extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       option.description,
-                      style: pjs(13, color: PC.muted, height: 1.4),
+                      style: pjs(13, color: PC.muted.textTone, height: 1.4),
                     ),
                   ],
                 ),

@@ -141,14 +141,27 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     }
     setState(() => _verifying = false);
 
+    final recovering =
+        ref.read(authControllerProvider).purpose == OtpPurpose.recovery;
+    if (recovering &&
+        (result.outcome == VerifyOutcome.existingUser ||
+            result.outcome == VerifyOutcome.newUser)) {
+      context.go(AuthRoutes.recovery);
+      return;
+    }
+
     switch (result.outcome) {
+      case VerifyOutcome.needsOtp:
+        break; // hanya muncul dari alur kata sandi
       case VerifyOutcome.existingUser:
         context.go(AuthRoutes.home);
       case VerifyOutcome.newUser:
         context.go(AuthRoutes.setupProfile);
       case VerifyOutcome.invalidCode:
         setState(() {
-          _error = 'Kode salah. Sisa percobaan: ${result.attemptsLeft}';
+          _error = result.attemptsLeft == null
+              ? 'Kode salah atau sudah kedaluwarsa.'
+              : 'Kode salah. Sisa percobaan: ${result.attemptsLeft}';
           _code.clear();
         });
       case VerifyOutcome.expired:
@@ -173,6 +186,9 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final recovering = ref.watch(
+      authControllerProvider.select((s) => s.purpose == OtpPurpose.recovery),
+    );
     final email =
         ref.watch(authControllerProvider.select((s) => s.pendingEmail)) ?? '';
     final body = authText(
@@ -195,13 +211,22 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 13, 36, 0),
-                  child: StepProgressHeader(
-                    current: 1,
-                    total: 2,
-                    onBack: _changeEmail,
+                  child: recovering
+                      ? AuthBackButton(onPressed: _changeEmail)
+                      : StepProgressHeader(
+                          current: 1,
+                          total: 2,
+                          onBack: _changeEmail,
+                        ),
+                ),
+                const SizedBox(height: 8),
+                const Center(
+                  child: AuthMascot(
+                    'assets/images/mascot_email.webp',
+                    height: 178,
                   ),
                 ),
-                const SizedBox(height: 46),
+                const SizedBox(height: 14),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 30),
                   child: Column(
@@ -347,19 +372,6 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     ),
                   ),
                 ),
-                if (kDebugMode) ...[
-                  const SizedBox(height: 10),
-                  Center(
-                    child: Text(
-                      'Mode simulasi: kode OTP = ${AppConstants.simulatedOtp}',
-                      style: authText(
-                        size: 11,
-                        weight: FontWeight.w500,
-                        color: AuthColors.legalGrey,
-                      ),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 33),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),

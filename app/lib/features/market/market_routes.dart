@@ -1,3 +1,5 @@
+import 'package:wts/shared/widgets/page_tag.dart';
+import 'package:wts/shared/widgets/motion.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wts/core/router/navigator_keys.dart';
 import 'package:wts/features/market/presentation/create_product_page.dart';
@@ -13,15 +15,19 @@ final List<RouteBase> marketSubRoutes = [
   GoRoute(
     path: 'search',
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => MarketSearchPage(
-      initialFilter:
-          state.extra is MarketFilter ? state.extra as MarketFilter : null,
+    pageBuilder: (context, state) => risePage(
+      state,
+      MarketSearchPage(
+        initialFilter: state.extra is MarketFilter
+            ? state.extra as MarketFilter
+            : null,
+      ),
     ),
   ),
   GoRoute(
     path: 'favorites',
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) => const FavoritesPage(),
+    pageBuilder: (context, state) => risePage(state, const FavoritesPage()),
   ),
   GoRoute(
     path: 'transactions',
@@ -36,12 +42,17 @@ final List<RouteBase> marketSubRoutes = [
   GoRoute(
     path: 'product/:id',
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) =>
-        ProductDetailPage(productId: state.pathParameters['id']!),
+    pageBuilder: (context, state) => expandPage(
+      state,
+      PageTag(
+        tag: 'product:${state.pathParameters['id']}',
+        child: ProductDetailPage(productId: state.pathParameters['id']!),
+      ),
+    ),
   ),
 ];
 
-/// Rute lengkap /market untuk pratinjau fitur sendirian (`runFeaturePreview`).
+/// Rute lengkap /market.
 final List<RouteBase> marketRoutes = [
   GoRoute(
     path: '/market',

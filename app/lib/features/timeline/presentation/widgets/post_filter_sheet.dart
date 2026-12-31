@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../core/theme/home_ui.dart';
 import '../../domain/post.dart';
 import '../../domain/post_filter.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Pilihan lembar Filter: kategori (tag), urutan, dan filter tambahan.
 /// Dipakai bersama oleh Home dan Pencarian.
@@ -50,6 +52,14 @@ class PostFilterSelection {
   int get hashCode => Object.hash(tagId, sort, filter);
 }
 
+/// Pilihan urutan di lembar Filter (desain #24): Terbaru, Terpopuler, Paling
+/// ramai. Urutan lain tetap ada di domain, tetapi tidak ditawarkan di sini.
+const List<PostSort> _kSortChoices = [
+  PostSort.newest,
+  PostSort.hot,
+  PostSort.mostCommented,
+];
+
 /// Lembar Filter lengkap. Mengembalikan pilihan baru ("Terapkan"), atau null
 /// bila ditutup tanpa menerapkan. Kategori diambil dari [tags] (data yang ada).
 Future<PostFilterSelection?> showPostFilterSheet(
@@ -91,7 +101,7 @@ class _FilterSheetState extends State<_FilterSheet> {
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5FC),
+        color: Color(0xFFF1F5FC).surfaceTone,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
@@ -102,7 +112,7 @@ class _FilterSheetState extends State<_FilterSheet> {
               children: [
                 Text(title, style: HomeText.s(15, weight: FontWeight.w700)),
                 const SizedBox(height: 2),
-                Text(subtitle, style: HomeText.s(13, color: HomeColors.muted)),
+                Text(subtitle, style: HomeText.s(13, color: HomeColors.muted.textTone)),
               ],
             ),
           ),
@@ -112,7 +122,7 @@ class _FilterSheetState extends State<_FilterSheet> {
             activeThumbColor: Colors.white,
             activeTrackColor: HomeColors.blue,
             inactiveThumbColor: Colors.white,
-            inactiveTrackColor: const Color(0xFFCBD5E1),
+            inactiveTrackColor: Color(0xFFCBD5E1).lineTone,
             trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
           ),
         ],
@@ -138,14 +148,14 @@ class _FilterSheetState extends State<_FilterSheet> {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    HomeChoiceChip(
+                    _FilterChip(
                       label: 'Semua',
                       selected: _draft.tagId == null,
                       onTap: () =>
                           setState(() => _draft = _draft.copyWith(clearTag: true)),
                     ),
                     for (final t in widget.tags)
-                      HomeChoiceChip(
+                      _FilterChip(
                         label: t.name,
                         selected: _draft.tagId == t.id,
                         onTap: () =>
@@ -159,7 +169,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                   runSpacing: 10,
                   children: [
                     for (final r in PostTimeRange.values)
-                      HomeChoiceChip(
+                      _FilterChip(
                         label: r.label,
                         selected: f.range == r,
                         onTap: () => setState(
@@ -175,8 +185,8 @@ class _FilterSheetState extends State<_FilterSheet> {
                   spacing: 10,
                   runSpacing: 10,
                   children: [
-                    for (final s in PostSort.values)
-                      HomeChoiceChip(
+                    for (final s in _kSortChoices)
+                      _FilterChip(
                         label: s.label,
                         selected: _draft.sort == s,
                         onTap: () =>
@@ -192,16 +202,6 @@ class _FilterSheetState extends State<_FilterSheet> {
                   onChanged: (v) => setState(
                     () => _draft = _draft.copyWith(
                       filter: f.copyWith(onlyWithImages: v),
-                    ),
-                  ),
-                ),
-                _switchCard(
-                  title: 'Sembunyikan yang sudah selesai',
-                  subtitle: 'Postingan yang ditandai "Selesai" oleh penulisnya',
-                  value: f.hideClosed,
-                  onChanged: (v) => setState(
-                    () => _draft = _draft.copyWith(
-                      filter: f.copyWith(hideClosed: v),
                     ),
                   ),
                 ),
@@ -232,6 +232,47 @@ class _FilterSheetState extends State<_FilterSheet> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Chip pilihan di lembar Filter (desain #24): terpilih = biru penuh dengan
+/// teks putih; tidak terpilih = putih berbayang lembut tanpa garis tepi.
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+          decoration: BoxDecoration(
+            color: (selected ? HomeColors.blue : Colors.white).surfaceTone,
+            borderRadius: BorderRadius.circular(100),
+          ),
+          child: Text(
+            label,
+            style: HomeText.s(
+              15,
+              weight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? Colors.white.textTone : HomeColors.ink.textTone,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

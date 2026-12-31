@@ -1,17 +1,23 @@
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/glass_surface.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
+
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/core/utils/format.dart';
 import 'package:wts/features/chat/domain/chat_models.dart';
 import 'package:wts/features/profile/presentation/profile_navigation.dart';
 import 'package:wts/shared/models/app_user.dart';
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Font desain chat (Plus Jakarta Sans). Daftarkan di pubspec bila tersedia;
 /// bila tidak, Flutter otomatis memakai font bawaan.
 const kChatFont = 'PlusJakartaSans';
 
+// ignore: unintended_html_in_doc_comment
 /// Lokasi foto profil di folder aset: assets/images/avatars/<userId>.png
 /// (bila tidak ada, otomatis jatuh ke avatar inisial).
 
@@ -57,8 +63,18 @@ const _daysLong = [
   'Minggu',
 ];
 const _monthsShort = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 
 String _p2(int n) => n.toString().padLeft(2, '0');
@@ -149,7 +165,7 @@ class ChatScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return ChatThemed(
       child: Scaffold(
-        backgroundColor: ChatColors.bg,
+        backgroundColor: ChatColors.bg.surfaceTone,
         resizeToAvoidBottomInset: resizeToAvoidBottomInset,
         body: body,
       ),
@@ -193,9 +209,9 @@ class ChatAvatar extends StatelessWidget {
                 width: size * .3,
                 height: size * .3,
                 decoration: BoxDecoration(
-                  color: ChatColors.online,
+                  color: ChatColors.online.surfaceTone,
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+                  border: Border.all(color: Colors.white.lineTone, width: 2),
                 ),
               ),
             ),
@@ -242,16 +258,9 @@ class ChatCircle extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Colors.white.surfaceTone,
         shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFFDDE3F3)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x142563EB),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: Color(0xFFDDE3F3).lineTone),
       ),
       child: AppIcon(icon, size: iconSize, color: color),
     );
@@ -314,27 +323,16 @@ class ChatRoomHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Row(
         children: [
-          ChatCircleButton(
-            icon: FeatureIcons.chevronLeft,
-            iconSize: 30,
-            onTap: onBack,
-          ),
+          WtsBackButton(onTap: onBack),
           const SizedBox(width: 8),
           Expanded(
             child: Container(
               height: 48,
               padding: const EdgeInsets.only(left: 2, right: 14),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: Colors.white.surfaceTone,
                 borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0xFFDDE3F3)),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x142563EB),
-                    blurRadius: 12,
-                    offset: Offset(0, 4),
-                  ),
-                ],
+                border: Border.all(color: Color(0xFFDDE3F3).lineTone),
               ),
               child: Row(
                 children: [
@@ -345,33 +343,33 @@ class ChatRoomHeader extends StatelessWidget {
                       behavior: HitTestBehavior.opaque,
                       onTap: () => openUserProfile(context, user.username),
                       child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: ChatColors.ink,
-                            height: 1.15,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: ChatColors.ink.textTone,
+                              height: 1.15,
+                            ),
                           ),
-                        ),
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: subtitleColor,
-                            height: 1.2,
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: subtitleColor.textTone,
+                              height: 1.2,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -386,7 +384,7 @@ class ChatRoomHeader extends StatelessWidget {
   }
 }
 
-/// Chip kecil berwarna (peran, status).
+/// Chip kecil berwarna (peran, status) bergaya tag postingan.
 class ChatPill extends StatelessWidget {
   const ChatPill({
     super.key,
@@ -394,9 +392,9 @@ class ChatPill extends StatelessWidget {
     required this.background,
     required this.foreground,
     this.icon,
-    this.fontSize = 12,
-    this.radius = 12,
-    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    this.fontSize = 10.5,
+    this.radius = 6,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
   });
 
   final String label;
@@ -412,15 +410,15 @@ class ChatPill extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: background,
+        color: background.surfaceTone,
         borderRadius: BorderRadius.circular(radius),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            AppIcon(icon, size: fontSize + 3, color: foreground),
-            const SizedBox(width: 5),
+            AppIcon(icon, size: fontSize + 1.5, color: foreground),
+            const SizedBox(width: 4),
           ],
           Flexible(
             child: Text(
@@ -429,8 +427,9 @@ class ChatPill extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: fontSize,
-                fontWeight: FontWeight.w700,
-                color: foreground,
+                fontWeight: FontWeight.w600,
+                color: foreground.textTone,
+                height: 1.15,
               ),
             ),
           ),
@@ -440,19 +439,20 @@ class ChatPill extends StatelessWidget {
   }
 }
 
-/// Pasangan warna (latar, teks) untuk [ChatTone].
+/// Pasangan warna (latar, teks) untuk [ChatTone] bergaya tag postingan (pekat,
+/// teks putih).
 ({Color bg, Color fg}) toneColors(ChatTone tone) {
   switch (tone) {
     case ChatTone.info:
-      return (bg: const Color(0xFFE8EEFF), fg: const Color(0xFF2F55D4));
+      return (bg: const Color(0xFF2563EB), fg: Colors.white);
     case ChatTone.warning:
-      return (bg: const Color(0xFFFEF3C7), fg: const Color(0xFF92400E));
+      return (bg: const Color(0xFFD97706), fg: Colors.white);
     case ChatTone.success:
-      return (bg: ChatColors.greenBg, fg: ChatColors.greenText);
+      return (bg: const Color(0xFF059669), fg: Colors.white);
     case ChatTone.danger:
-      return (bg: ChatColors.redBg, fg: const Color(0xFFD9382C));
+      return (bg: const Color(0xFFDC2626), fg: Colors.white);
     case ChatTone.muted:
-      return (bg: const Color(0xFFEEF0F4), fg: ChatColors.muted);
+      return (bg: const Color(0xFF64748B), fg: Colors.white);
   }
 }
 
@@ -465,18 +465,11 @@ BoxDecoration chatCardDecoration({
   bool shadow = true,
 }) {
   return BoxDecoration(
-    color: color,
+    color: color.surfaceTone,
     borderRadius: BorderRadius.circular(radius),
-    border: border == null ? null : Border.all(color: border, width: 1.5),
-    boxShadow: shadow
-        ? const [
-            BoxShadow(
-              color: Color(0x0F1E3A8A),
-              blurRadius: 14,
-              offset: Offset(0, 4),
-            ),
-          ]
-        : null,
+    border: border == null
+        ? null
+        : Border.all(color: border.lineTone, width: 1.5),
   );
 }
 
@@ -516,7 +509,7 @@ class ChatButton extends StatelessWidget {
     final Color fg;
     final Color? border;
     if (disabledStyle) {
-      bg = const Color(0xFFE2E8F0);
+      bg = Color(0xFFE2E8F0).surfaceTone;
       fg = const Color(0xFF8A94A8);
       border = null;
     } else if (filled) {
@@ -524,19 +517,19 @@ class ChatButton extends StatelessWidget {
       fg = Colors.white;
       border = null;
     } else {
-      bg = Colors.white;
+      bg = Colors.white.surfaceTone;
       fg = color;
       border = color;
     }
     return Opacity(
       opacity: !filled && !enabled && !disabledStyle ? .5 : 1,
       child: Material(
-        color: bg,
+        color: bg.surfaceTone,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(r),
           side: border == null
               ? BorderSide.none
-              : BorderSide(color: border, width: 1.6),
+              : BorderSide(color: border.lineTone, width: 1.6),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -560,7 +553,7 @@ class ChatButton extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
-                        color: fg,
+                        color: fg.textTone,
                         height: 1.2,
                       ),
                     ),
@@ -598,85 +591,84 @@ class ChatSheetFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     return ChatThemed(
-      child: Container(
-        constraints: BoxConstraints(maxHeight: media.size.height * .94),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: padding.copyWith(
-          bottom: padding.bottom + media.viewInsets.bottom + media.padding.bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFC9D1E0),
-                  borderRadius: BorderRadius.circular(3),
+      child: GlassSurface(
+        child: Container(
+          constraints: BoxConstraints(maxHeight: media.size.height * .94),
+          padding: padding.copyWith(
+            bottom:
+                padding.bottom + media.viewInsets.bottom + media.padding.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: Color(0xFFC9D1E0).surfaceTone,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            if (title != null) ...[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title!,
-                          style: const TextStyle(
-                            fontSize: 18.5,
-                            fontWeight: FontWeight.w800,
-                            color: ChatColors.ink,
-                          ),
-                        ),
-                        if (subtitle != null) ...[
-                          const SizedBox(height: 4),
+              const SizedBox(height: 16),
+              if (title != null) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            subtitle!,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: ChatColors.muted,
-                              height: 1.4,
+                            title!,
+                            style: TextStyle(
+                              fontSize: 18.5,
+                              fontWeight: FontWeight.w800,
+                              color: ChatColors.ink.textTone,
                             ),
                           ),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              subtitle!,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: ChatColors.muted.textTone,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                  ),
-                  if (showClose) ...[
-                    const SizedBox(width: 12),
-                    GestureDetector(
-                      onTap: () => Navigator.of(context).maybePop(),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFEEF1F6),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const AppIcon(
-                          FeatureIcons.close,
-                          size: 20,
-                          color: ChatColors.muted,
-                        ),
                       ),
                     ),
+                    if (showClose) ...[
+                      const SizedBox(width: 12),
+                      GestureDetector(
+                        onTap: () => Navigator.of(context).maybePop(),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: Color(0xFFEEF1F6).surfaceTone,
+                            shape: BoxShape.circle,
+                          ),
+                          child: AppIcon(
+                            FeatureIcons.close,
+                            size: 20,
+                            color: ChatColors.muted.textTone,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-              const SizedBox(height: 16),
+                ),
+                const SizedBox(height: 16),
+              ],
+              Flexible(child: child),
             ],
-            Flexible(child: child),
-          ],
+          ),
         ),
       ),
     );

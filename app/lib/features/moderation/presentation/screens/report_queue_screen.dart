@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/widgets/app_ui.dart';
@@ -11,6 +11,7 @@ import '../widgets/report_case_card.dart';
 import '../widgets/appeals_view.dart';
 import 'report_detail_screen.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Antrean laporan untuk moderator/admin: tab Menunggu | Selesai,
 /// filter jenis konten, urut berdasarkan prioritas.

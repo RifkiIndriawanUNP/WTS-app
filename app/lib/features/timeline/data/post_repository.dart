@@ -20,8 +20,8 @@ class PostException implements Exception {
   String toString() => 'PostException($code): $message';
 }
 
-/// Kontrak data linimasa. Sekarang diisi FakePostRepository; nanti
-/// implementasi Supabase (view posts_public, tabel post_votes & saved_posts).
+/// Kontrak data linimasa (implementasi Supabase: view posts_public, tabel
+/// post_votes & saved_posts).
 abstract class PostRepository {
   /// Halaman feed. Pengumuman resmi (`isOfficial`) selalu di atas.
   /// Backend memakai kursor; di sini cukup [offset].
@@ -83,4 +83,8 @@ abstract class PostRepository {
   /// Postingan yang disimpan pengguna saat ini, simpanan terbaru dulu.
   /// Yang sudah kedaluwarsa/dihapus tidak ditampilkan.
   Future<FeedPage> fetchSaved({int offset = 0, int limit = 10});
+
+  /// Postingan menurut id (yang masih aktif dan boleh dilihat). Urutan hasil
+  /// mengikuti [ids]; id yang tidak ditemukan dilewati.
+  Future<List<Post>> fetchByIds(List<String> ids);
 }

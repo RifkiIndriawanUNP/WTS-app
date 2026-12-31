@@ -1,10 +1,12 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:wts/features/profile/presentation/providers/profile_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wts/core/session/session.dart';
 import 'package:wts/core/utils/guard.dart';
-import 'package:wts/features/chat/data/fake_dm_repository.dart';
 import 'package:wts/features/chat/domain/chat_models.dart';
 import 'package:wts/features/chat/domain/dm.dart';
 import 'package:wts/features/chat/presentation/chat_ui.dart';
@@ -20,6 +22,7 @@ import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
 import 'package:wts/shared/widgets/dialogs.dart';
 import 'package:wts/shared/widgets/wts_menu.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 class DmRoomPage extends ConsumerStatefulWidget {
   const DmRoomPage({super.key, required this.conversationId});
@@ -100,10 +103,7 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
       );
     } else if (action == 'reply') {
       setState(
-        () => _reply = ReplyDraft(
-          name: replyNameFor(m, meId),
-          text: m.preview,
-        ),
+        () => _reply = ReplyDraft(name: replyNameFor(m, meId), text: m.preview),
       );
     } else if (action == 'delete') {
       await _deleteMessage(m, meId);
@@ -115,7 +115,8 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
     final ok = await confirmDialog(
       context,
       title: 'Hapus pesan?',
-      message: 'Pesan dihapus untuk semua orang (maks. 15 menit setelah dikirim).',
+      message:
+          'Pesan dihapus untuk semua orang (maks. 15 menit setelah dikirim).',
       confirmLabel: 'Hapus',
       destructive: true,
     );
@@ -130,14 +131,21 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
     final ok = await confirmDialog(
       context,
       title: 'Blokir ${other.name}?',
-      message:
-          'Kalian tidak bisa saling mengirim pesan dan konten saling disembunyikan.',
+      message: 'Kalian tidak bisa saling mengirim pesan dan konten saling disembunyikan.',
       confirmLabel: 'Blokir',
       destructive: true,
     );
     if (!ok || !mounted) return;
-    await guarded(context, () => _repo.block(widget.conversationId));
-    if (mounted) context.pop();
+    var done = false;
+    await guarded(context, () async {
+      await _repo.block(widget.conversationId);
+      done = true;
+    });
+    if (!mounted) return;
+    if (done) {
+      ref.invalidate(blockedUsersProvider);
+      context.pop();
+    }
   }
 
   Future<void> _report(AppUser other) async {
@@ -150,8 +158,11 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
   }
 
   void _attach() {
-    Future<void> send(MessageType type, {String? body, Map<String, Object?>? meta}) =>
-        _send(type, body: body, meta: meta);
+    Future<void> send(
+      MessageType type, {
+      String? body,
+      Map<String, Object?>? meta,
+    }) => _send(type, body: body, meta: meta);
     showAttachSheet(
       context,
       actions: buildShareActions(context, send),
@@ -172,7 +183,7 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
     return ChatScaffold(
       body: SafeArea(
         child: async.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const ChatRoomSkeleton(),
           error: (e, _) => ErrorState(
             onRetry: () =>
                 ref.invalidate(dmConversationProvider(widget.conversationId)),
@@ -185,11 +196,7 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
                     padding: const EdgeInsets.all(12),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: ChatCircleButton(
-                        icon: FeatureIcons.chevronLeft,
-                        iconSize: 30,
-                        onTap: context.pop,
-                      ),
+                      child: WtsBackButton(onTap: context.pop),
                     ),
                   ),
                   const Expanded(
@@ -226,11 +233,6 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
           openAuthorProfile(context, other.username);
         case 'mod':
           showUserModerationTools(context, ref, username: other.username);
-        case 'sim':
-          final repo = _repo;
-          if (repo is FakeDmRepository) {
-            guarded(context, () => repo.simulateReply(widget.conversationId));
-          }
       }
     }
 
@@ -271,12 +273,6 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
                   label: 'Alat moderasi',
                   tone: WtsMenuTone.danger,
                 ),
-              if (kDebugMode && _repo is FakeDmRepository)
-                const WtsMenuItem(
-                  value: 'sim',
-                  icon: Icons.bug_report_outlined,
-                  label: 'Simulasi: dia membalas',
-                ),
             ],
           );
           if (v != null && mounted) onSelected(v);
@@ -289,7 +285,8 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
     final other = userById(conv.otherId);
     final incomingRequest =
         conv.status == DmStatus.request && conv.requesterId != me.id;
-    final waitingApproval = conv.status == DmStatus.request &&
+    final waitingApproval =
+        conv.status == DmStatus.request &&
         conv.requesterId == me.id &&
         conv.messages.any((m) => m.senderId == me.id);
 
@@ -305,6 +302,12 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
           message: m,
           meId: me.id,
           onLongPress: () => _onLongPress(m, me.id),
+          onReply: () => setState(
+            () => _reply = ReplyDraft(
+              name: replyNameFor(m, me.id),
+              text: m.preview,
+            ),
+          ),
         ),
       ),
       if (conv.peerTyping) const TypingBubble(),
@@ -315,8 +318,9 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
         ChatRoomHeader(
           user: other,
           subtitle: other.online ? 'Sedang aktif' : '@${other.username}',
-          subtitleColor:
-              other.online ? ChatColors.activeGreen : ChatColors.muted,
+          subtitleColor: other.online
+              ? ChatColors.activeGreen
+              : ChatColors.muted,
           onBack: context.pop,
           menu: _menu(other),
         ),
@@ -339,7 +343,7 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
               ChatInputBar(
                 controller: _controller,
                 enabled: disabledHint == null,
-                hint: disabledHint ?? 'Tambah komentar...',
+                hint: disabledHint ?? 'Tulis pesan...',
                 onSend: _sendText,
                 onAttach: _attach,
               ),
@@ -360,16 +364,16 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
         children: [
           Text(
             '${other.name} ingin mengirim pesan kepadamu',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w800,
-              color: ChatColors.ink,
+              color: ChatColors.ink.textTone,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Ini adalah permintaan pesan. Terima untuk mulai membalas.',
-            style: TextStyle(fontSize: 11.5, color: ChatColors.muted),
+            style: TextStyle(fontSize: 11.5, color: ChatColors.muted.textTone),
           ),
           const SizedBox(height: 14),
           Row(
@@ -401,7 +405,9 @@ class _DmRoomPageState extends ConsumerState<DmRoomPage> {
               ),
               TextButton(
                 onPressed: () => _block(other),
-                style: TextButton.styleFrom(foregroundColor: ChatColors.red),
+                style: TextButton.styleFrom(
+                  foregroundColor: ChatColors.red.textTone,
+                ),
                 child: const Text('Blokir'),
               ),
             ],

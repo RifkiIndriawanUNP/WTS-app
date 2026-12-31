@@ -67,6 +67,9 @@ begin
    where p.status = 'booked'
      and not exists (select 1 from market_chats c where c.product_id = p.id
                       and c.status in ('agreed','on_the_way','arrived'));
+  -- terjual: chat masih bisa dipakai 3 hari, lalu ditutup (dihapus hari ke-7 lewat delete_at)
+  update market_chats set status = 'closed'
+   where status = 'sold' and sold_at <= now() - interval '3 days';
   delete from market_chats where delete_at <= now();     -- pesan ikut terhapus (cascade)
   delete from messages     where delete_at <= now();     -- DM > 3 hari
   delete from conversations c

@@ -1,6 +1,8 @@
+import 'package:wts/core/theme/dark_palette.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/home_ui.dart';
+import '../../../../shared/widgets/hold_menu.dart';
 import '../../domain/comment.dart';
 
 enum CommentMenuAction {
@@ -111,11 +113,32 @@ Future<CommentMenuAction?> showCommentMenu(
     );
   }
 
+  if (highlight != null && highlightRect != null) {
+    return showHoldMenu<CommentMenuAction>(
+      context,
+      target: highlightRect,
+      placement: HoldPlacement.below,
+      preview: Material(
+        color: Colors.white.surfaceTone,
+        borderRadius: BorderRadius.circular(14),
+        child: highlight,
+      ),
+      actions: [
+        for (final i in items)
+          HoldAction(
+            i.action,
+            i.icon,
+            i.label,
+            danger: i.danger,
+            enabled: i.enabled,
+          ),
+      ],
+    );
+  }
+
   return showHomePopover<CommentMenuAction>(
     context,
     anchor: anchor?.rect,
-    highlight: highlight,
-    highlightRect: highlightRect,
     width: 224,
     menuHeight: items.length * 46.0 + 12,
     menu: Builder(
@@ -125,8 +148,8 @@ Future<CommentMenuAction?> showCommentMenu(
             HomeMenuItem(
               icon: items[i].icon,
               label: items[i].label,
-              color: items[i].danger ? HomeColors.danger : HomeColors.blue,
-              labelColor: items[i].danger ? HomeColors.danger : Colors.black,
+              color: items[i].danger ? HomeColors.danger : HomeColors.blue.textTone,
+              labelColor: items[i].danger ? HomeColors.danger.textTone : Colors.black.textTone,
               enabled: items[i].enabled,
               divider: i < items.length - 1,
               onTap: () => Navigator.of(ctx).pop(items[i].action),

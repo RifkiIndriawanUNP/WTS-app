@@ -5,7 +5,7 @@ typedef LegalSection = (String title, String body);
 const List<LegalSection> kTermsSections = [
   (
     'Pengguna',
-    'WTS khusus mahasiswa Universitas Nusa Putra. Kamu masuk memakai email kampus dan bertanggung jawab atas semua aktivitas akunmu.',
+    'WTS khusus warga dan organisasi Universitas Nusa Putra. Kamu masuk memakai email kampus dan bertanggung jawab atas semua aktivitas akunmu.',
   ),
   (
     'Konten',
@@ -58,7 +58,7 @@ const List<LegalSection> kCommunitySections = [
 const List<LegalSection> kPrivacySections = [
   (
     'Data yang dipakai',
-    'WTS memakai email kampusmu untuk masuk, serta nama tampilan, username, jurusan, angkatan, dan foto yang kamu isi sendiri. Email tidak pernah tampil ke pengguna lain.',
+    'WTS memakai email kampusmu untuk masuk, serta username, foto, dan (bila kamu mahasiswa) jurusan serta angkatan yang kamu isi sendiri. Email tidak pernah tampil ke pengguna lain.',
   ),
   (
     'Postingan anonim',

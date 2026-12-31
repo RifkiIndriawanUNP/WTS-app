@@ -1,13 +1,20 @@
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/wts_overlay.dart';
+import 'dart:math' as math;
+import 'package:wts/core/theme/dark_filter.dart';
 import 'dart:io';
 
+import 'package:wts/shared/widgets/liquid_glass.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:google_fonts/google_fonts.dart';
 import '../../features/profile/presentation/profile_navigation.dart';
 import '../../shared/widgets/app_icons.dart';
+import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/avatar_style.dart';
 import 'app_type.dart';
 import '../../shared/widgets/press_scale.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Token & komponen kecil untuk UI navigasi Home (linimasa, detail, komentar,
 /// pencarian, buat postingan, filter, laporan, bagikan).
@@ -59,7 +66,7 @@ abstract final class HomeText {
   }) => GoogleFonts.plusJakartaSans(
     fontSize: AppType.scale(size),
     fontWeight: weight,
-    color: color,
+    color: color.textTone,
     height: height ?? AppType.bodyHeight,
   );
 }
@@ -87,28 +94,19 @@ class HomeCircleButton extends StatelessWidget {
       button: true,
       label: tooltip,
       child: PressScale(
-        child: Container(
-          width: size,
-          height: size,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            color: Colors.white,
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x1A0F172A),
-                blurRadius: 14,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: Center(
-                child: WIcon(icon, size: iconSize, color: HomeColors.ink),
+        child: LiquidGlass(
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Material(
+              type: MaterialType.transparency,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: Center(
+                  child: WIcon(icon, size: iconSize, color: HomeColors.ink.textTone),
+                ),
               ),
             ),
           ),
@@ -192,11 +190,12 @@ class HomeAvatar extends StatelessWidget {
       child = Center(
         child: Image.asset(
           HomeAssets.anonAvatar,
-          width: size, fit: BoxFit.cover,
+          width: size,
+          fit: BoxFit.cover,
           errorBuilder: (c, e, s) => WIcon(
             Icons.person_search_rounded,
             size: size * 0.5,
-            color: Colors.white,
+            color: Colors.white.textTone,
           ),
         ),
       );
@@ -224,19 +223,21 @@ class HomePill extends StatelessWidget {
     this.icon,
     this.fontSize = 13,
     this.accent,
+    this.compact = false,
   });
 
   final String label;
 
-  /// true = biru pekat, putih. false = biru muda, teks biru.
+  /// true = warna pekat, teks putih. false = warna lembut, teks berwarna.
   final bool solid;
 
   /// Warna kustom (mis. warna kategori). Bila null memakai biru bawaan.
-  /// solid = latar [accent], teks putih. Lembut = latar [accent] tipis,
-  /// teks [accent].
   final Color? accent;
   final IconData? icon;
   final double fontSize;
+
+  /// Mode ramping untuk tag pada header kartu postingan.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -246,8 +247,8 @@ class HomePill extends StatelessWidget {
         : (solid ? accent! : accent!.withValues(alpha: 0.14));
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: solid ? 12 : 10,
-        vertical: solid ? 6 : 4,
+        horizontal: compact ? 10 : (solid ? 12 : 10),
+        vertical: compact ? 4 : (solid ? 6 : 4),
       ),
       decoration: BoxDecoration(
         color: bg,
@@ -257,12 +258,17 @@ class HomePill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            WIcon(icon, size: fontSize, color: fg),
+            WIcon(icon, size: compact ? fontSize + 1 : fontSize, color: fg),
             const SizedBox(width: 4),
           ],
           Text(
             label,
-            style: HomeText.s(fontSize, weight: FontWeight.w600, color: fg),
+            style: HomeText.s(
+              fontSize,
+              weight: FontWeight.w600,
+              color: fg,
+              height: compact ? 1.15 : null,
+            ),
           ),
         ],
       ),
@@ -284,8 +290,6 @@ class HomeChoiceChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// Warna kategori. Tidak terpilih: titik/garis tipis berwarna; terpilih:
-  /// latar tipis, garis & teks berwarna. Null = biru bawaan.
   final Color? accent;
 
   @override
@@ -312,7 +316,9 @@ class HomeChoiceChip extends StatelessWidget {
             border: Border.all(
               color: selected
                   ? c
-                  : (accent == null ? HomeColors.line : c.withValues(alpha: 0.6)),
+                  : (accent == null
+                        ? HomeColors.line.lineTone
+                        : c.withValues(alpha: 0.6)),
               width: selected ? 2 : 1.2,
             ),
           ),
@@ -322,8 +328,8 @@ class HomeChoiceChip extends StatelessWidget {
               15,
               weight: selected ? FontWeight.w600 : FontWeight.w500,
               color: accent != null && selected
-                  ? Colors.white
-                  : (selected ? c : (accent == null ? HomeColors.ink : c)),
+                  ? Colors.white.textTone
+                  : (selected ? c : (accent == null ? HomeColors.ink.textTone : c)),
             ),
           ),
         ),
@@ -367,12 +373,12 @@ class HomeGradientButton extends StatelessWidget {
             onTap: enabled ? onTap : null,
             child: Center(
               child: loading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 22,
                       height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.4,
-                        color: Colors.white,
+                        color: Colors.white.textTone,
                       ),
                     )
                   : Text(
@@ -380,7 +386,7 @@ class HomeGradientButton extends StatelessWidget {
                       style: HomeText.s(
                         16,
                         weight: FontWeight.w700,
-                        color: Colors.white,
+                        color: Colors.white.textTone,
                       ),
                     ),
             ),
@@ -413,8 +419,8 @@ class HomeOutlineButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: onTap,
         style: OutlinedButton.styleFrom(
-          foregroundColor: HomeColors.blue,
-          side: const BorderSide(color: HomeColors.blue, width: 1.2),
+          foregroundColor: HomeColors.blue.textTone,
+          side: BorderSide(color: HomeColors.blue.lineTone, width: 1.2),
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 22),
         ),
@@ -423,7 +429,7 @@ class HomeOutlineButton extends StatelessWidget {
           style: HomeText.s(
             fontSize,
             weight: FontWeight.w700,
-            color: HomeColors.blue,
+            color: HomeColors.blue.textTone,
           ),
         ),
       ),
@@ -436,7 +442,6 @@ class HomeOutlineButton extends StatelessWidget {
 class HomeImagePlaceholder extends StatelessWidget {
   const HomeImagePlaceholder({super.key, this.tone});
 
-  /// Opsional: dua warna gradien lain (mis. peach untuk Market).
   final List<Color>? tone;
 
   @override
@@ -469,7 +474,7 @@ class HomeImagePlaceholder extends StatelessWidget {
               child: WIcon(
                 Icons.image_outlined,
                 size: circle * 0.5,
-                color: market ? HomeColors.orange : HomeColors.blue,
+                color: market ? HomeColors.orange.textTone : HomeColors.blue.textTone,
               ),
             ),
           );
@@ -483,7 +488,7 @@ class HomeImagePlaceholder extends StatelessWidget {
 // Lembar bawah
 // ---------------------------------------------------------------------------
 
-/// Bottom sheet putih dengan pegangan abu-abu (grabber).
+/// Bottom sheet frosted glass dengan pegangan abu-abu (grabber).
 Future<T?> showHomeSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -495,14 +500,10 @@ Future<T?> showHomeSheet<T>(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
-    barrierColor: Colors.black.withValues(alpha: 0.32),
+    barrierColor: kWtsBarrierColor,
     builder: (ctx) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
+      child: GlassSurface(
         child: SafeArea(
           top: false,
           child: Column(
@@ -513,7 +514,7 @@ Future<T?> showHomeSheet<T>(
                 width: 52,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD3D9E8),
+                  color: Color(0xFFD3D9E8).surfaceTone,
                   borderRadius: BorderRadius.circular(5),
                 ),
               ),
@@ -540,10 +541,7 @@ Future<T?> showHomeSheet<T>(
 class HomeAnchorData {
   const HomeAnchorData(this.rect, {this.rowRect, this.highlight});
 
-  /// Posisi tombol pemicu (titik tiga); menu muncul di dekatnya.
   final Rect rect;
-
-  /// Posisi elemen yang disorot (mis. satu komentar) dan salinannya.
   final Rect? rowRect;
   final Widget? highlight;
 }
@@ -560,7 +558,6 @@ abstract final class HomeAnchor {
     return null;
   }
 
-  /// Simpan posisi [context] (tombol) dan, bila ada, [row] + [highlight].
   static void mark(
     BuildContext context, {
     BuildContext? row,
@@ -574,7 +571,6 @@ abstract final class HomeAnchor {
     _at = DateTime.now();
   }
 
-  /// Data terakhir bila masih segar (< 2 detik), lalu dikosongkan.
   static HomeAnchorData? take() {
     final d = _data;
     final at = _at;
@@ -583,11 +579,13 @@ abstract final class HomeAnchor {
     if (d == null || at == null) {
       return null;
     }
-    return DateTime.now().difference(at) < const Duration(seconds: 2) ? d : null;
+    return DateTime.now().difference(at) < const Duration(seconds: 2)
+        ? d
+        : null;
   }
 }
 
-/// Kartu menu putih membulat dengan bayangan lembut.
+/// Kartu menu membulat bergaya Liquid Glass dengan refraction halus di tepi.
 class HomeMenuCard extends StatelessWidget {
   const HomeMenuCard({super.key, required this.children});
 
@@ -595,15 +593,15 @@ class HomeMenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      elevation: 14,
-      shadowColor: const Color(0x401E293B),
+    return LiquidGlass(
+      highlight: 1,
       borderRadius: BorderRadius.circular(24),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+      child: Material(
+        color: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: children),
+        ),
       ),
     );
   }
@@ -630,48 +628,31 @@ class HomeMenuItem extends StatelessWidget {
   final VoidCallback onTap;
   final Color color;
   final Color labelColor;
-
-  /// Versi ringkas untuk item bertint: kotak ikon 34 (bukan 44), jarak dan
-  /// huruf lebih kecil. Tidak berpengaruh pada item tanpa tint.
   final bool compact;
-
-  /// Non-null = ikon ditaruh di kotak 44x44 berlatar warna ini.
   final Color? tintBackground;
   final bool divider;
   final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    final tinted = tintBackground != null;
-    final small = tinted && compact;
-    final box = small ? 34.0 : 44.0;
+    final danger = color == HomeColors.danger;
+    final dark = DarkModeScope.of(context);
+    final iconColor = danger
+        ? HomeColors.danger.textTone
+        : (dark ? AppDark.text : HomeColors.blue);
     final content = Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: tinted ? (small ? 12 : 16) : 14,
-        vertical: tinted ? (small ? 6 : 8) : 10,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
         children: [
-          if (tinted)
-            Container(
-              width: box,
-              height: box,
-              decoration: BoxDecoration(
-                color: tintBackground,
-                borderRadius: BorderRadius.circular(small ? 11 : 14),
-              ),
-              child: WIcon(icon, size: small ? 20 : 24, color: color),
-            )
-          else
-            WIcon(icon, size: 24, color: color),
-          SizedBox(width: tinted ? (small ? 12 : 16) : 18),
+          WIcon(icon, size: 24, color: iconColor),
+          const SizedBox(width: 18),
           Expanded(
             child: Text(
               label,
               style: HomeText.s(
-                small ? 14 : 15,
+                15,
                 weight: FontWeight.w700,
-                color: labelColor,
+                color: danger ? HomeColors.danger.textTone : (dark ? AppDark.text : Colors.black),
               ),
             ),
           ),
@@ -686,22 +667,45 @@ class HomeMenuItem extends StatelessWidget {
           child: InkWell(onTap: enabled ? onTap : null, child: content),
         ),
         if (divider)
-          const Divider(
+          Divider(
             height: 1,
             thickness: 1,
             indent: 14,
             endIndent: 14,
-            color: Color(0xFFE5E9F2),
+            color: Color(0xFFE5E9F2).lineTone,
           ),
       ],
     );
   }
 }
 
-/// Menampilkan [menu] sebagai popover di dekat [anchor] (tombol titik tiga),
-/// rata kanan di bawahnya (atau di atasnya bila ruang bawah kurang).
-/// [highlight] + [highlightRect] (opsional) menaikkan sebuah elemen di atas
-/// lapisan gelap tepat di posisi aslinya.
+final Animatable<double> _kPopoverBounceScale = TweenSequence<double>([
+  TweenSequenceItem(
+    tween: Tween(
+      begin: 0.68,
+      end: 1.05,
+    ).chain(CurveTween(curve: Curves.easeOutCubic)),
+    weight: 52,
+  ),
+  TweenSequenceItem(
+    tween: Tween(
+      begin: 1.05,
+      end: 0.985,
+    ).chain(CurveTween(curve: Curves.easeInOut)),
+    weight: 26,
+  ),
+  TweenSequenceItem(
+    tween: Tween(
+      begin: 0.985,
+      end: 1.0,
+    ).chain(CurveTween(curve: Curves.easeOut)),
+    weight: 22,
+  ),
+]);
+
+/// Menampilkan [menu] sebagai popover yang memantul halus dari [anchor]
+/// (tombol titik tiga), rata kanan di bawahnya atau di atasnya bila ruang
+/// bawah kurang.
 Future<T?> showHomePopover<T>(
   BuildContext context, {
   required Widget menu,
@@ -715,26 +719,40 @@ Future<T?> showHomePopover<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Tutup menu',
-    barrierColor: Colors.black.withValues(
-      alpha: highlight == null ? 0.10 : 0.20,
-    ),
-    transitionDuration: const Duration(milliseconds: 140),
-    transitionBuilder: (c, a, _, child) =>
-        FadeTransition(opacity: a, child: child),
-    pageBuilder: (ctx, _, _) {
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 280),
+    transitionBuilder: (_, _, _, child) => child,
+    pageBuilder: (ctx, animation, _) {
       final mq = MediaQuery.of(ctx);
       final size = mq.size;
       final a =
-          anchor ??
-          Rect.fromLTWH(size.width - 56, mq.padding.top + 90, 40, 40);
+          anchor ?? Rect.fromLTWH(size.width - 56, mq.padding.top + 90, 40, 40);
       final bottomLimit = size.height - mq.padding.bottom - 12;
 
-      var top = a.bottom + 4;
-      if (top + menuHeight > bottomLimit) {
-        top = a.top - menuHeight - 4;
+      final minTop = mq.padding.top + 8;
+      final double maxMenuH = math.max(80.0, bottomLimit - minTop);
+      final double shownH = math.min(menuHeight, maxMenuH);
+      double top = a.bottom + 4;
+      if (top + shownH > bottomLimit) {
+        top = a.top - shownH - 4;
       }
-      top = top.clamp(mq.padding.top + 8, bottomLimit - menuHeight);
-      final left = (a.right - width).clamp(12.0, size.width - width - 12);
+      final maxTop = bottomLimit - shownH;
+      top = math.min(math.max(top, minTop), math.max(minTop, maxTop));
+      final double maxLeft = math.max(12.0, size.width - width - 12);
+      final double left = math.min(math.max(a.right - width, 12.0), maxLeft);
+
+      final bool opensDown = (top + shownH / 2) >= a.center.dy;
+      final double pivotX = (((a.center.dx - left) / width) * 2 - 1).clamp(
+        -1.0,
+        1.0,
+      );
+      final Alignment origin = Alignment(pivotX, opensDown ? -1.0 : 1.0);
+      final Widget menuContent = shownH < menuHeight
+          ? ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: shownH),
+              child: SingleChildScrollView(child: menu),
+            )
+          : menu;
 
       return Stack(
         children: [
@@ -743,13 +761,70 @@ Future<T?> showHomePopover<T>(
               left: highlightRect.left,
               top: highlightRect.top,
               width: highlightRect.width,
-              child: Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                child: highlight,
+              child: AnimatedBuilder(
+                animation: animation,
+                builder: (_, child) {
+                  final t = animation.value;
+                  final isRev = animation.status == AnimationStatus.reverse;
+                  final eased = isRev
+                      ? 1.0 - Curves.easeIn.transform(1.0 - t)
+                      : Curves.easeOutCubic.transform(t);
+                  return Opacity(
+                    opacity: eased.clamp(0.0, 1.0),
+                    child: Transform.scale(
+                      scale: 0.97 + 0.03 * eased,
+                      child: child,
+                    ),
+                  );
+                },
+                child: Material(
+                  color: Colors.white.surfaceTone,
+                  borderRadius: BorderRadius.circular(14),
+                  elevation: 6,
+                  shadowColor: Colors.black.withValues(alpha: 0.14),
+                  child: highlight,
+                ),
               ),
             ),
-          Positioned(left: left, top: top, width: width, child: menu),
+          Positioned(
+            left: left,
+            top: top,
+            width: width,
+            child: AnimatedBuilder(
+              animation: animation,
+              builder: (_, child) {
+                final t = animation.value;
+                final isRev = animation.status == AnimationStatus.reverse;
+                final double scale = isRev
+                    ? 1.0 - 0.18 * Curves.easeInCubic.transform(1.0 - t)
+                    : _kPopoverBounceScale.transform(t);
+                final double slideT = isRev
+                    ? 1.0 - Curves.easeInCubic.transform(1.0 - t)
+                    : Curves.easeOutCubic.transform(t);
+                final double opacity = isRev
+                    ? 1.0 - Curves.easeIn.transform(1.0 - t)
+                    : const Interval(
+                        0.0,
+                        0.45,
+                        curve: Curves.easeOut,
+                      ).transform(t);
+                final double dy = (opensDown ? -12.0 : 12.0) * (1.0 - slideT);
+
+                return Transform.translate(
+                  offset: Offset(0, dy),
+                  child: Transform.scale(
+                    scale: scale,
+                    alignment: origin,
+                    child: Opacity(
+                      opacity: opacity.clamp(0.0, 1.0),
+                      child: child,
+                    ),
+                  ),
+                );
+              },
+              child: menuContent,
+            ),
+          ),
         ],
       );
     },
@@ -791,11 +866,11 @@ class HomeFeaturePlaceholder extends StatelessWidget {
             Container(
               width: 72,
               height: 72,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: HomeColors.tint,
+                color: HomeColors.tint.surfaceTone,
               ),
-              child: WIcon(icon, size: 34, color: HomeColors.blue),
+              child: WIcon(icon, size: 34, color: HomeColors.blue.textTone),
             ),
             const SizedBox(height: 16),
             Text(
@@ -807,7 +882,7 @@ class HomeFeaturePlaceholder extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: HomeText.s(14, color: HomeColors.muted, height: 1.45),
+              style: HomeText.s(14, color: HomeColors.muted.textTone, height: 1.45),
             ),
           ],
         ),

@@ -58,11 +58,14 @@ create table public.profiles (
   username           text not null unique check (username ~ '^[a-z0-9_]{3,20}$'),
   prodi_id           smallint references public.prodi(id) on delete set null,
   bio                text check (char_length(bio) <= 160),
-  avatar_path        text,
+  avatar_path        text check (avatar_path is null or avatar_path like id::text || '/%'),   -- hanya folder milik sendiri
+  banner_path        text check (banner_path is null or banner_path like id::text || '/%'),
   role               user_role not null default 'user',
   status             account_status not null default 'active',
   suspended_until    timestamptz,
   strike_count       smallint not null default 0,
+  muted_until        timestamptz,                                    -- dibisukan: tidak bisa posting/komentar sampai waktu ini
+  is_super_admin     boolean not null default false,                 -- 1 admin tertinggi; hanya diatur lewat SQL (OPS)
   dm_privacy         text not null default 'all' check (dm_privacy in ('all','none')),
   notif_prefs        jsonb not null default '{}'::jsonb,
   sold_total         int not null default 0,
@@ -124,6 +127,7 @@ create table public.comments (
   post_id    uuid not null references public.posts(id) on delete cascade,
   author_id  uuid not null references public.profiles(id) on delete cascade,
   parent_id  uuid references public.comments(id) on delete cascade,
+  reply_to_id uuid references public.comments(id) on delete set null,   -- komentar yang SEBENARNYA dibalas (diisi trigger, bukan klien)
   depth      smallint not null default 0 check (depth between 0 and 2),
   body       text not null check (char_length(body) between 1 and 1000),
   status     comment_status not null default 'active',
@@ -181,7 +185,7 @@ create table public.products (
   created_at       timestamptz not null default now(),
   search           tsvector generated always as (to_tsvector('simple', title || ' ' || description)) stored,
   constraint rent_unit_chk  check ((listing_type = 'rent') = (rent_unit is not null)),
-  constraint defect_chk     check (condition = 'new' or char_length(coalesce(defect_note,'')) >= 3)
+  constraint defect_chk     check (condition = 'new' or defect_note is null or char_length(defect_note) >= 3)
 );
 create index products_feed_idx   on public.products (status, created_at desc);
 create index products_price_idx  on public.products (status, price);
@@ -351,6 +355,20 @@ create table public.appeals (
   created_at timestamptz not null default now(),
   unique (user_id, report_id)
 );
+
+-- ---------- HUBUNGI ADMIN ----------
+-- Pesan "Hubungi admin". Ditulis hanya lewat RPC send_admin_message (0007); dibaca hanya admin.
+create table public.admin_messages (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  topic       text not null check (topic in ('Akun dan login','Transaksi','Bug aplikasi','Saran','Lainnya')),
+  body        text not null check (char_length(body) between 5 and 2000),
+  device_info text check (char_length(device_info) <= 200),
+  handled_at  timestamptz,
+  handled_by  uuid references public.profiles(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index admin_messages_queue_idx on public.admin_messages (handled_at, created_at desc);
 
 -- ---------- NOTIFIKASI & INFRASTRUKTUR ----------
 create table public.notifications (

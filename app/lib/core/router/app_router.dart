@@ -15,7 +15,7 @@ import 'navigator_keys.dart';
 /// masing-masing dan tampil layar penuh lewat [rootNavigatorKey].
 ///
 /// [redirect] + [refreshListenable]: penjaga login. Dipasang aplikasi agar
-/// halaman fitur tidak bisa dibuka tanpa akun (lihat `main_preview.dart`).
+/// halaman fitur tidak bisa dibuka tanpa akun (lihat `app.dart`).
 /// [extraRoutes]: rute tambahan fitur lain tanpa mengubah file ini.
 GoRouter buildAppRouter({
   String initialLocation = AuthRoutes.splash,

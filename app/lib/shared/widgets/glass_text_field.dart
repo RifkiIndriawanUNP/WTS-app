@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
 import 'glass_container.dart';
 import 'app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Input satu baris berbentuk pil kaca, dengan label di atas dan pesan error
 /// di bawah. Tepi berubah biru saat fokus dan merah saat error.
@@ -162,7 +164,7 @@ class _GlassTextFieldState extends State<GlassTextField> {
             child: Text(
               widget.errorText!,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.error,
+                color: AppColors.error.textTone,
               ),
             ),
           ),

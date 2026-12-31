@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'glass_container.dart';
+import 'liquid_glass.dart';
 import 'app_icons.dart';
 
 /// Tombol ikon bulat berbahan kaca.
@@ -20,10 +20,7 @@ class GlassIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final button = GlassContainer(
-      radius: size,
-      blur: 12,
-      shadow: false,
+    final button = LiquidGlass(
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/wts_overlay.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../domain/public_profile.dart';
 import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/glass_surface.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Tautan publik profil (tanpa skema), mis. `wts.share/u/nadiaf`.
 String profileShareLink(String username) => 'wts.share/u/$username';
@@ -20,7 +25,7 @@ Future<void> showShareProfileSheet(
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.35),
+    barrierColor: kWtsBarrierColor,
     builder: (_) => _ShareProfileSheet(profile: profile),
   );
 }
@@ -55,17 +60,19 @@ class _ShareProfileSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = 'https://$_link';
-    final text = Uri.encodeComponent('Lihat profil @${profile.username} di WTS');
+    final text = Uri.encodeComponent(
+      'Lihat profil @${profile.username} di WTS',
+    );
     final encUrl = Uri.encodeComponent(url);
+    final yy = profile.angkatan == null ? '' : " '${profile.angkatan! % 100}";
     final subtitle = profile.prodiName == null
         ? '@${profile.username}'
-        : '@${profile.username} · ${profile.prodiName}';
+        : '@${profile.username} · ${profile.prodiName}$yy';
+    final shownName = (profile.displayName ?? '').trim().isNotEmpty
+        ? profile.displayName!.trim()
+        : '@${profile.username}';
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+    return GlassSurface(
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -77,7 +84,7 @@ class _ShareProfileSheet extends StatelessWidget {
                 width: 44,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: Color(0xFFCBD5E1).surfaceTone,
                   borderRadius: BorderRadius.circular(5),
                 ),
               ),
@@ -87,9 +94,9 @@ class _ShareProfileSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Colors.white.surfaceTone,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFFE3E9F2)),
+                  border: Border.all(color: Color(0xFFE3E9F2).lineTone),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -101,7 +108,7 @@ class _ShareProfileSheet extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '@${profile.username}',
+                              shownName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: pjs(19, w: FontWeight.w800),
@@ -111,15 +118,7 @@ class _ShareProfileSheet extends StatelessWidget {
                               subtitle,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: pjs(13, color: PC.muted),
-                            ),
-                            const SizedBox(height: 12),
-                            const StatusPill(
-                              label: 'Terverifikasi',
-                              icon: Icons.check_rounded,
-                              fg: Color(0xFF047857),
-                              bg: Color(0xFFECFDF5),
-                              border: Color(0xFFBBF7D0),
+                              style: pjs(13, color: PC.muted.textTone),
                             ),
                           ],
                         ),
@@ -130,9 +129,9 @@ class _ShareProfileSheet extends StatelessWidget {
                       width: 134,
                       padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: Colors.white.surfaceTone,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFE3E9F2)),
+                        border: Border.all(color: Color(0xFFE3E9F2).lineTone),
                       ),
                       child: Column(
                         children: [
@@ -141,7 +140,7 @@ class _ShareProfileSheet extends StatelessWidget {
                           Text(
                             'Pindai untuk membuka',
                             textAlign: TextAlign.center,
-                            style: pjs(10.5, color: PC.muted),
+                            style: pjs(10.5, color: PC.muted.textTone),
                           ),
                         ],
                       ),
@@ -153,23 +152,23 @@ class _ShareProfileSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEEF3FF),
+                  color: Color(0xFFEEF3FF).surfaceTone,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFDCE6FB)),
+                  border: Border.all(color: Color(0xFFDCE6FB).lineTone),
                 ),
                 child: Row(
                   children: [
                     Container(
                       width: 38,
                       height: 38,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFDCE8FF),
+                      decoration: BoxDecoration(
+                        color: Color(0xFFDCE8FF).surfaceTone,
                         shape: BoxShape.circle,
                       ),
-                      child: const WIcon(
+                      child: WIcon(
                         Icons.link_rounded,
                         size: 20,
-                        color: PC.primary,
+                        color: PC.primary.textTone,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -182,7 +181,7 @@ class _ShareProfileSheet extends StatelessWidget {
                       ),
                     ),
                     Material(
-                      color: const Color(0xFF1D6FEA),
+                      color: Color(0xFF1D6FEA).surfaceTone,
                       borderRadius: BorderRadius.circular(14),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(14),
@@ -195,10 +194,10 @@ class _ShareProfileSheet extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const WIcon(
+                              WIcon(
                                 Icons.copy_rounded,
                                 size: 17,
-                                color: Colors.white,
+                                color: Colors.white.textTone,
                               ),
                               const SizedBox(width: 6),
                               Text(
@@ -206,7 +205,7 @@ class _ShareProfileSheet extends StatelessWidget {
                                 style: pjs(
                                   14,
                                   w: FontWeight.w700,
-                                  color: Colors.white,
+                                  color: Colors.white.textTone,
                                 ),
                               ),
                             ],
@@ -224,7 +223,11 @@ class _ShareProfileSheet extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 6),
                   child: Text(
                     'Bagikan melalui',
-                    style: pjs(14.5, w: FontWeight.w600, color: PC.muted),
+                    style: pjs(
+                      14.5,
+                      w: FontWeight.w600,
+                      color: PC.muted.textTone,
+                    ),
                   ),
                 ),
               ),
@@ -234,9 +237,8 @@ class _ShareProfileSheet extends StatelessWidget {
                   Expanded(
                     child: _ShareTarget(
                       label: 'WhatsApp',
-                      // Placeholder: ganti dengan logo resmi di assets/images/.
-                      icon: Icons.phone_in_talk_rounded,
-                      bg: const Color(0xFF25D366),
+                      logo: WtsIcons.whatsapp,
+                      bg: Color(0xFF25D366).surfaceTone,
                       onTap: () => _open(
                         context,
                         Uri.parse('https://wa.me/?text=$text%20$encUrl'),
@@ -247,15 +249,14 @@ class _ShareProfileSheet extends StatelessWidget {
                   Expanded(
                     child: _ShareTarget(
                       label: 'Instagram',
-                      icon: Icons.photo_camera_outlined,
-                      gradient: const LinearGradient(
+                      logo: WtsIcons.instagram,
+                      gradient: LinearGradient(
                         begin: Alignment.bottomLeft,
                         end: Alignment.topRight,
                         colors: [
-                          Color(0xFFFEDA77),
-                          Color(0xFFF58529),
-                          Color(0xFFDD2A7B),
-                          Color(0xFF8134AF),
+                          Color(0xFFFFB02E).surfaceTone,
+                          Color(0xFFE1306C).surfaceTone,
+                          Color(0xFF833AB4).surfaceTone,
                         ],
                       ),
                       // Instagram tidak punya URL berbagi: salin tautan saja.
@@ -266,8 +267,8 @@ class _ShareProfileSheet extends StatelessWidget {
                   Expanded(
                     child: _ShareTarget(
                       label: 'Facebook',
-                      letter: 'f',
-                      bg: const Color(0xFF1877F2),
+                      logo: WtsIcons.facebook,
+                      bg: Color(0xFF1877F2).surfaceTone,
                       onTap: () => _open(
                         context,
                         Uri.parse(
@@ -281,7 +282,7 @@ class _ShareProfileSheet extends StatelessWidget {
                     child: _ShareTarget(
                       label: 'Telegram',
                       icon: Icons.send_rounded,
-                      bg: const Color(0xFF2AABEE),
+                      bg: Color(0xFF2AABEE).surfaceTone,
                       onTap: () => _open(
                         context,
                         Uri.parse(
@@ -316,10 +317,10 @@ class _ShareTarget extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.icon,
-    this.letter,
     this.bg,
+    this.logo,
     this.gradient,
-  });
+  }) : letter = null;
 
   final String label;
   final VoidCallback onTap;
@@ -327,6 +328,7 @@ class _ShareTarget extends StatelessWidget {
   final String? letter;
   final Color? bg;
   final Gradient? gradient;
+  final WtsIcon? logo;
 
   @override
   Widget build(BuildContext context) {
@@ -334,7 +336,7 @@ class _ShareTarget extends StatelessWidget {
       button: true,
       label: label,
       child: Material(
-        color: const Color(0xFFF4F7FF),
+        color: Color(0xFFF4F7FF).surfaceTone,
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
@@ -343,27 +345,30 @@ class _ShareTarget extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFE3E9F2)),
+              border: Border.all(color: Color(0xFFE3E9F2).lineTone),
             ),
             child: Column(
               children: [
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 52,
+                  height: 52,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: gradient == null ? bg : null,
+                    color: (gradient == null ? bg : null).surfaceTone,
                     gradient: gradient,
                     shape: BoxShape.circle,
                   ),
-                  child: icon != null
-                      ? WIcon(icon, size: 26, color: Colors.white)
+                  // Glyph logo berwarna putih: wajib di atas lingkaran merek.
+                  child: logo != null
+                      ? AppIcon(logo, size: 30)
+                      : icon != null
+                      ? WIcon(icon, size: 26, color: Colors.white.textTone)
                       : Text(
                           letter ?? '',
                           style: pjs(
                             30,
                             w: FontWeight.w800,
-                            color: Colors.white,
+                            color: Colors.white.textTone,
                           ),
                         ),
                 ),

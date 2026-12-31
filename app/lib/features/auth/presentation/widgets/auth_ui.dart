@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../shared/widgets/app_icons.dart';
 import '../../../../core/theme/app_type.dart';
+import 'package:wts/shared/widgets/wts_logo.dart';
 
 /// Warna layar autentikasi, diambil dari desain.
 abstract final class AuthColors {
@@ -217,7 +218,10 @@ class _PillShell extends StatelessWidget {
     required this.borderWidth,
     this.height = AppType.buttonHeight,
     this.onTap,
+    this.radius = 16,
   });
+
+  final double radius;
 
   final Widget child;
   final Color borderColor;
@@ -229,7 +233,8 @@ class _PillShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.white,
-      shape: StadiumBorder(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
         side: BorderSide(color: borderColor, width: borderWidth),
       ),
       clipBehavior: Clip.antiAlias,
@@ -247,7 +252,7 @@ class _PillShell extends StatelessWidget {
   }
 }
 
-/// Kolom isian teks berbentuk pil + pesan galat di bawahnya.
+/// Kolom isian teks bersudut bulat + pesan galat di bawahnya.
 class AuthPillField extends StatelessWidget {
   const AuthPillField({
     super.key,
@@ -264,6 +269,7 @@ class AuthPillField extends StatelessWidget {
     this.suffix,
     this.errorText,
     this.enabled = true,
+    this.obscureText = false,
     this.keyboardType,
     this.textInputAction,
     this.autofillHints,
@@ -285,6 +291,7 @@ class AuthPillField extends StatelessWidget {
   final Widget? suffix;
   final String? errorText;
   final bool enabled;
+  final bool obscureText;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
@@ -320,6 +327,7 @@ class AuthPillField extends StatelessWidget {
                 child: TextField(
                   controller: controller,
                   enabled: enabled,
+                  obscureText: obscureText,
                   keyboardType: keyboardType,
                   textInputAction: textInputAction,
                   autofillHints: autofillHints,
@@ -419,6 +427,26 @@ class AuthSelectField extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// Logo "W" + tulisan "wts." (tulisan dibuat dengan teks, titik oranye).
+/// Maskot ilustrasi layar auth (aset webp). Bila berkas tidak ada, ruangnya
+/// tetap dipertahankan supaya tata letak tidak bergeser.
+class AuthMascot extends StatelessWidget {
+  const AuthMascot(this.asset, {super.key, this.height = 150});
+
+  final String asset;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      asset,
+      height: height,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (_, _, _) => SizedBox(height: height),
+    );
+  }
+}
+
 class WtsWordmark extends StatelessWidget {
   const WtsWordmark({super.key, this.iconWidth = 53, this.fontSize = 31});
 
@@ -431,11 +459,7 @@ class WtsWordmark extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Image.asset(
-          'assets/images/logo_wts.png',
-          width: iconWidth,
-          filterQuality: FilterQuality.high,
-        ),
+        WtsLogo(mark: true, width: iconWidth),
         const SizedBox(width: 3),
         Padding(
           padding: EdgeInsets.only(bottom: iconWidth * 0.02),
@@ -463,79 +487,28 @@ class WtsWordmark extends StatelessWidget {
   }
 }
 
-/// Logo "G" Google berwarna, digambar manual (tanpa berkas gambar).
-class GoogleMark extends StatelessWidget {
-  const GoogleMark({super.key, this.size = 28});
+/// Tombol kembali bulat putih berbayang.
+class AuthBackButton extends StatelessWidget {
+  const AuthBackButton({super.key, required this.onPressed});
 
-  final double size;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
+    return Material(
+      color: Colors.white,
+      shape: const CircleBorder(),
+      elevation: 3,
+      shadowColor: const Color(0x33000000),
+      child: IconButton(
+        onPressed: onPressed,
+        tooltip: 'Kembali',
+        icon: const WIcon(
+          Icons.arrow_back_ios_new_rounded,
+          size: 18,
+          color: AuthColors.navy,
+        ),
       ),
-      padding: EdgeInsets.all(size * 0.2),
-      child: CustomPaint(painter: _GoogleGPainter()),
     );
   }
-}
-
-class _GoogleGPainter extends CustomPainter {
-  const _GoogleGPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final stroke = s * 0.26;
-    final center = Offset(size.width / 2, size.height / 2);
-    final rect = Rect.fromCircle(center: center, radius: s / 2 - stroke / 2);
-
-    Paint arc(Color c) => Paint()
-      ..color = c
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.butt;
-
-    const deg = 3.14159265358979 / 180;
-    canvas.drawArc(
-      rect,
-      -135 * deg,
-      90 * deg,
-      false,
-      arc(const Color(0xFFEA4335)),
-    );
-    canvas.drawArc(
-      rect,
-      135 * deg,
-      90 * deg,
-      false,
-      arc(const Color(0xFFFBBC05)),
-    );
-    canvas.drawArc(
-      rect,
-      45 * deg,
-      90 * deg,
-      false,
-      arc(const Color(0xFF34A853)),
-    );
-    canvas.drawArc(rect, 0, 45 * deg, false, arc(const Color(0xFF4285F4)));
-
-    // Batang horizontal biru di tengah.
-    canvas.drawRect(
-      Rect.fromLTRB(
-        center.dx - 0.5,
-        center.dy - stroke / 2,
-        size.width,
-        center.dy + stroke / 2,
-      ),
-      Paint()..color = const Color(0xFF4285F4),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

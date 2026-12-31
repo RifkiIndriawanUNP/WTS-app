@@ -24,7 +24,7 @@ grant select on public.profiles to authenticated;
 -- H4: klien hanya boleh mengisi kolom ini saat membuat profil (angkatan ditambah di 0006)
 grant insert (id, username, prodi_id, bio, avatar_path, dm_privacy, notif_prefs) on public.profiles to authenticated;
 -- H3: username_changed_at TIDAK boleh diubah klien (diisi trigger)
-grant update (username, prodi_id, bio, avatar_path, dm_privacy, notif_prefs)
+grant update (username, prodi_id, bio, avatar_path, banner_path, dm_privacy, notif_prefs)
   on public.profiles to authenticated;
 
 grant select, delete on public.posts to authenticated;
@@ -63,6 +63,7 @@ grant select, delete on public.notifications to authenticated;
 grant update (is_read) on public.notifications to authenticated;
 grant select, insert, update, delete on public.device_tokens to authenticated;
 grant select on public.audit_logs to authenticated;
+grant select on public.admin_messages to authenticated;   -- dibatasi policy is_admin(); tulis lewat RPC
 -- banned_emails, file_delete_queue, rate_limits: TANPA grant (hanya service_role/security definer)
 
 grant select on public.posts_public, public.comments_public, public.profiles_public, public.reports_staff to authenticated;
@@ -70,7 +71,7 @@ grant select on public.posts_public, public.comments_public, public.profiles_pub
 -- ---------- 3. GRANT FUNGSI ----------
 -- helper yang dipakai policy
 grant execute on function
-  public.is_staff(), public.is_admin(), public.is_active_user(), public.is_internal(),
+  public.is_staff(), public.is_admin(), public.is_super_admin(), public.is_muted(), public.is_anon_author(uuid, uuid), public.is_active_user(), public.is_internal(),
   public.is_blocked_between(uuid, uuid), public.is_dm_member(uuid), public.is_market_member(uuid),
   public.is_chat_member(text, uuid), public.is_post_visible(uuid), public.can_comment(uuid),
   public.is_comment_visible(uuid), public.is_product_visible(uuid), public.can_send_dm(uuid),
@@ -124,6 +125,7 @@ alter table public.banned_emails     enable row level security;   -- tanpa polic
 alter table public.file_delete_queue enable row level security;   -- tanpa policy = tertutup
 alter table public.rate_limits       enable row level security;   -- tanpa policy = tertutup
 alter table public.audit_logs        enable row level security;
+alter table public.admin_messages    enable row level security;
 
 -- Referensi: baca semua user login, tulis admin
 create policy ref_read_prodi on public.prodi          for select to authenticated using (true);
@@ -146,8 +148,10 @@ create policy profiles_update on public.profiles for update to authenticated
   with check (id = (select auth.uid()));
 
 -- posts (baca publik via posts_public)
+-- Staf TIDAK bisa membaca baris postingan anonim (author_id akan bocor); mereka bekerja lewat snapshot
+-- laporan dan RPC moderasi. Identitas dibuka admin hanya lewat admin_reveal_author (diaudit).
 create policy posts_select on public.posts for select to authenticated
-  using (author_id = (select auth.uid()) or (select public.is_staff()));
+  using (author_id = (select auth.uid()) or ((select public.is_staff()) and not is_anonymous));
 create policy posts_update on public.posts for update to authenticated
   using (author_id = (select auth.uid()) and (select public.is_active_user()))
   with check (author_id = (select auth.uid()));
@@ -160,7 +164,8 @@ create policy post_images_select on public.post_images for select to authenticat
 
 -- comments (baca publik via comments_public)
 create policy comments_select on public.comments for select to authenticated
-  using (author_id = (select auth.uid()) or (select public.is_staff()));
+  using (author_id = (select auth.uid())
+         or ((select public.is_staff()) and not public.is_anon_author(post_id, author_id)));
 create policy comments_insert on public.comments for insert to authenticated
   with check (author_id = (select auth.uid()) and public.can_comment(post_id));
 create policy comments_update on public.comments for update to authenticated
@@ -241,6 +246,7 @@ create policy notif_delete on public.notifications for delete to authenticated u
 create policy tokens_all   on public.device_tokens for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy audit_select on public.audit_logs for select to authenticated using ((select public.is_admin()));
+create policy admin_messages_select on public.admin_messages for select to authenticated using ((select public.is_admin()));
 
 -- ---------- 5. STORAGE ----------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values

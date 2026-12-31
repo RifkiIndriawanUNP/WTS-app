@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/widgets.dart';
 import '../../domain/moderation_action.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Konfirmasi tindakan moderasi. Mengembalikan alasan (kosong untuk
 /// "Abaikan") atau null bila dibatalkan.
@@ -95,7 +97,7 @@ class _ActionFormState extends State<_ActionForm> {
             'Tindakan ini tercatat atas namamu.',
             textAlign: TextAlign.center,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: AppColors.neutral,
+              color: AppColors.neutral.textTone,
             ),
           ),
       ],

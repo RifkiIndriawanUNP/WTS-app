@@ -1,10 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/theme/home_ui.dart';
 import '../../domain/post.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Tautan bagikan. Tautan dalam aplikasi (deep link) belum ada; sementara
 /// memakai skema `wts://`. Ganti saat A menetapkan domain/deep link.
@@ -23,7 +26,7 @@ Future<void> sharePost(BuildContext context, Post post) async {
   await Clipboard.setData(ClipboardData(text: postShareText(post)));
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(const SnackBar(content: Text('Tautan postingan disalin')));
+    ..showSnackBar(glassSnackBar('Tautan postingan disalin'));
 }
 
 /// Lembar "Bagikan Postingan" (pratinjau, tautan + Salin, aplikasi lain).
@@ -64,12 +67,12 @@ class _ShareSheetState extends State<_ShareSheet> {
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!ok) {
         messenger.showSnackBar(
-          const SnackBar(content: Text('Aplikasi tidak bisa dibuka')),
+          glassSnackBar('Aplikasi tidak bisa dibuka'),
         );
       }
     } catch (_) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Aplikasi tidak bisa dibuka')),
+        glassSnackBar('Aplikasi tidak bisa dibuka'),
       );
     }
   }
@@ -100,9 +103,9 @@ class _ShareSheetState extends State<_ShareSheet> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: HomeColors.tint,
+              color: HomeColors.tint.surfaceTone,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFFDCE6FA)),
+              border: Border.all(color: Color(0xFFDCE6FA).lineTone),
             ),
             child: Row(
               children: [
@@ -111,10 +114,10 @@ class _ShareSheetState extends State<_ShareSheet> {
                   height: 76,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    gradient: const LinearGradient(
+                    gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFFD7E4FF), Color(0xFFB9CDFB)],
+                      colors: [Color(0xFFD7E4FF).surfaceTone, Color(0xFFB9CDFB).surfaceTone],
                     ),
                   ),
                   child: Center(
@@ -122,10 +125,10 @@ class _ShareSheetState extends State<_ShareSheet> {
                       HomeAssets.shareThumb,
                       width: 56,
                       height: 56,
-                      errorBuilder: (c, e, s) => const WIcon(
+                      errorBuilder: (c, e, s) => WIcon(
                         Icons.school_rounded,
                         size: 40,
-                        color: HomeColors.blue,
+                        color: HomeColors.blue.textTone,
                       ),
                     ),
                   ),
@@ -147,7 +150,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                           snippet.replaceAll(RegExp(r'\s+'), ' '),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: HomeText.s(13, color: HomeColors.muted, height: 1.35),
+                          style: HomeText.s(13, color: HomeColors.muted.textTone, height: 1.35),
                         ),
                       ],
                     ],
@@ -160,7 +163,7 @@ class _ShareSheetState extends State<_ShareSheet> {
           Container(
             padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
             decoration: BoxDecoration(
-              color: HomeColors.tint,
+              color: HomeColors.tint.surfaceTone,
               borderRadius: BorderRadius.circular(22),
             ),
             child: Row(
@@ -168,11 +171,11 @@ class _ShareSheetState extends State<_ShareSheet> {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: HomeColors.softBlue,
+                    color: HomeColors.softBlue.surfaceTone,
                   ),
-                  child: const WIcon(Icons.link_rounded, size: 22, color: HomeColors.blue),
+                  child: WIcon(Icons.link_rounded, size: 22, color: HomeColors.blue.textTone),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -185,7 +188,7 @@ class _ShareSheetState extends State<_ShareSheet> {
                 ),
                 const SizedBox(width: 8),
                 Material(
-                  color: HomeColors.blue,
+                  color: HomeColors.blue.surfaceTone,
                   borderRadius: BorderRadius.circular(14),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(14),
@@ -198,12 +201,12 @@ class _ShareSheetState extends State<_ShareSheet> {
                           WIcon(
                             _copied ? Icons.check_rounded : Icons.content_copy_rounded,
                             size: 18,
-                            color: Colors.white,
+                            color: Colors.white.textTone,
                           ),
                           const SizedBox(width: 6),
                           Text(
                             _copied ? 'Tersalin' : 'Salin',
-                            style: HomeText.s(15, weight: FontWeight.w700, color: Colors.white),
+                            style: HomeText.s(15, weight: FontWeight.w700, color: Colors.white.textTone),
                           ),
                         ],
                       ),
@@ -218,7 +221,7 @@ class _ShareSheetState extends State<_ShareSheet> {
             padding: const EdgeInsets.only(left: 6),
             child: Text(
               'Bagikan melalui',
-              style: HomeText.s(15, weight: FontWeight.w600, color: const Color(0xFF5B6B8C)),
+              style: HomeText.s(15, weight: FontWeight.w600, color: Color(0xFF5B6B8C).textTone),
             ),
           ),
           const SizedBox(height: 12),
@@ -227,9 +230,9 @@ class _ShareSheetState extends State<_ShareSheet> {
               Expanded(
                 child: _AppTile(
                   label: 'WhatsApp',
-                  asset: HomeAssets.whatsapp,
-                  color: const Color(0xFF25D366),
-                  fallback: const WIcon(Icons.chat_rounded, color: Colors.white, size: 28),
+                  logo: WtsIcons.whatsapp,
+                  color: Color(0xFF25D366).textTone,
+                  fallback: WIcon(Icons.chat_rounded, color: Colors.white.textTone, size: 28),
                   onTap: () => _open(Uri.parse('https://wa.me/?text=$text')),
                 ),
               ),
@@ -237,13 +240,13 @@ class _ShareSheetState extends State<_ShareSheet> {
               Expanded(
                 child: _AppTile(
                   label: 'Instagram',
-                  asset: HomeAssets.instagram,
-                  gradient: const LinearGradient(
+                  logo: WtsIcons.instagram,
+                  gradient: LinearGradient(
                     begin: Alignment.bottomLeft,
                     end: Alignment.topRight,
-                    colors: [Color(0xFFFFB02E), Color(0xFFE1306C), Color(0xFF833AB4)],
+                    colors: [Color(0xFFFFB02E).surfaceTone, Color(0xFFE1306C).surfaceTone, Color(0xFF833AB4).surfaceTone],
                   ),
-                  fallback: const WIcon(Icons.camera_alt_outlined, color: Colors.white, size: 28),
+                  fallback: WIcon(Icons.camera_alt_outlined, color: Colors.white.textTone, size: 28),
                   // Instagram tidak punya tautan bagikan web: salin lalu buka.
                   onTap: () async {
                     await Clipboard.setData(ClipboardData(text: postShareText(post)));
@@ -255,11 +258,11 @@ class _ShareSheetState extends State<_ShareSheet> {
               Expanded(
                 child: _AppTile(
                   label: 'Facebook',
-                  asset: HomeAssets.facebook,
-                  color: const Color(0xFF1877F2),
+                  logo: WtsIcons.facebook,
+                  color: Color(0xFF1877F2).textTone,
                   fallback: Text(
                     'f',
-                    style: HomeText.s(32, weight: FontWeight.w800, color: Colors.white),
+                    style: HomeText.s(32, weight: FontWeight.w800, color: Colors.white.textTone),
                   ),
                   onTap: () => _open(
                     Uri.parse('https://www.facebook.com/sharer/sharer.php?u=$encodedLink'),
@@ -270,9 +273,8 @@ class _ShareSheetState extends State<_ShareSheet> {
               Expanded(
                 child: _AppTile(
                   label: 'Telegram',
-                  asset: HomeAssets.telegram,
-                  color: const Color(0xFF2AABEE),
-                  fallback: const WIcon(Icons.send_rounded, color: Colors.white, size: 26),
+                  color: Color(0xFF2AABEE).textTone,
+                  fallback: WIcon(Icons.send_rounded, color: Colors.white.textTone, size: 26),
                   onTap: () => _open(
                     Uri.parse('https://t.me/share/url?url=$encodedLink&text=$text'),
                   ),
@@ -289,15 +291,15 @@ class _ShareSheetState extends State<_ShareSheet> {
 class _AppTile extends StatelessWidget {
   const _AppTile({
     required this.label,
-    required this.asset,
     required this.fallback,
     required this.onTap,
+    this.logo,
     this.color,
     this.gradient,
   });
 
   final String label;
-  final String asset;
+  final WtsIcon? logo;
   final Widget fallback;
   final VoidCallback onTap;
   final Color? color;
@@ -311,9 +313,9 @@ class _AppTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(4, 12, 4, 10),
         decoration: BoxDecoration(
-          color: const Color(0xFFF4F7FE),
+          color: Color(0xFFF4F7FE).surfaceTone,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFE3EAF8)),
+          border: Border.all(color: Color(0xFFE3EAF8).lineTone),
         ),
         child: Column(
           children: [
@@ -322,16 +324,11 @@ class _AppTile extends StatelessWidget {
               height: 56,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: color,
+                color: color.surfaceTone,
                 gradient: gradient,
               ),
               child: Center(
-                child: Image.asset(
-                  asset,
-                  width: 56,
-                  height: 56,
-                  errorBuilder: (c, e, s) => fallback,
-                ),
+                child: logo != null ? AppIcon(logo, size: 30) : fallback,
               ),
             ),
             const SizedBox(height: 8),

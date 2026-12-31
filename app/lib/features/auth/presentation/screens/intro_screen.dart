@@ -28,25 +28,25 @@ class _Slide {
 
 const List<_Slide> _slides = [
   _Slide(
-    image: 'assets/images/onboarding_1.png',
+    image: 'assets/images/onboarding_1_welcome.webp',
     width: 403,
     title: 'Selamat datang di WTS!',
-    body: 'Marketplace dan komunitas digital khusus mahasiswa Nusa Putra. Jual, sewa, dan berbagi bareng teman sekampus.',
+    body: 'Marketplace dan komunitas digital khusus warga Nusa Putra. Jual, sewa, dan berbagi bareng satu kampus.',
   ),
   _Slide(
-    image: 'assets/images/onboarding_2.png',
+    image: 'assets/images/onboarding_3_diskusi.webp',
     width: 336,
     title: 'Diskusi bebas, tanya tanpa ragu',
     body: 'Cari info, tukar pendapat, atau sebar kuesioner TA. Mau anonim? Bisa. Identitasmu tetap aman.',
   ),
   _Slide(
-    image: 'assets/images/onboarding_3.png',
+    image: 'assets/images/onboarding_4_komunitas.webp',
     width: 342,
     title: 'Eksklusif untuk civitas Nusa Putra',
     body: 'Masuk langsung pakai email @nusaputra.ac.id. Tanpa proses daftar yang ribet, akunmu langsung aktif.',
   ),
   _Slide(
-    image: 'assets/images/onboarding_4.png',
+    image: 'assets/images/onboarding_2_market.webp',
     width: 392,
     title: 'Eksklusif untuk civitas Nusa Putra',
     body: 'Masuk langsung pakai email @nusaputra.ac.id. Tanpa proses daftar yang ribet, akunmu langsung aktif.',

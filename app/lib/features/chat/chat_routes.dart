@@ -1,3 +1,4 @@
+import 'package:wts/shared/widgets/page_tag.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wts/core/router/navigator_keys.dart';
 import 'package:wts/features/chat/presentation/chat_list_page.dart';
@@ -9,18 +10,22 @@ final List<RouteBase> chatSubRoutes = [
   GoRoute(
     path: 'market/:id',
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) =>
-        MarketChatRoomPage(chatId: state.pathParameters['id']!),
+    builder: (context, state) => PageTag(
+      tag: 'market-chat:${state.pathParameters['id']}',
+      child: MarketChatRoomPage(chatId: state.pathParameters['id']!),
+    ),
   ),
   GoRoute(
     path: 'dm/:id',
     parentNavigatorKey: rootNavigatorKey,
-    builder: (context, state) =>
-        DmRoomPage(conversationId: state.pathParameters['id']!),
+    builder: (context, state) => PageTag(
+      tag: 'dm:${state.pathParameters['id']}',
+      child: DmRoomPage(conversationId: state.pathParameters['id']!),
+    ),
   ),
 ];
 
-/// Rute lengkap /chat untuk pratinjau fitur sendirian (`runFeaturePreview`).
+/// Rute lengkap /chat.
 final List<RouteBase> chatRoutes = [
   GoRoute(
     path: '/chat',

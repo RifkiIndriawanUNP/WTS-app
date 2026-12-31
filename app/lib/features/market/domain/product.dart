@@ -2,33 +2,35 @@ import 'dart:typed_data';
 
 import 'package:wts/core/utils/format.dart';
 
-enum ListingType { sell, rent }
+enum ListingType { sell, rent, free }
 
 enum ItemCondition { brandNew, used }
 
 enum ProductStatus { available, booked, sold }
 
+/// Kategori = tag produk di database (tabel `tags`, scope 'product', lihat
+/// supabase/seed.sql). Nama harus sama persis; repo Supabase memetakannya ke id.
 const kProductCategories = <String>[
-  'IoT',
   'Buku/Modul',
   'Alat Praktikum',
-  'Jas Lab',
+  'IoT',
   'Laptop & Aksesoris',
   'Elektronik',
-  'Alat Tulis/Gambar',
+  'ATK',
   'Perlengkapan Kos',
   'Pakaian/Almamater',
+  'Jasa',
   'Lainnya',
 ];
 
 const kRentUnits = <String>['hari', 'minggu', 'bulan', 'semester'];
 
+/// Titik temu COD = tabel `meeting_points` (supabase/seed.sql, sudah final).
 const kMeetingPoints = <String>[
+  'Lobby Gedung Utama',
   'Perpustakaan',
   'Kantin',
-  'Lobby Gedung',
-  'Masjid Kampus',
-  'Taman Kampus',
+  'Dekat Pos Satpam',
   'Luar Kampus',
 ];
 
@@ -48,13 +50,17 @@ class Product {
     this.rentUnit,
     this.deposit,
     this.defectNote,
+    this.usageNote,
     this.negotiable = true,
     this.imageCount = 1,
     this.imageUrls = const [],
+    this.thumbUrls = const [],
     this.photoBytesList = const [],
     this.status = ProductStatus.available,
     this.extensionCount = 0,
     this.hidden = false,
+    this.saveCount = 0,
+    this.savedByMe = false,
   });
 
   final String id;
@@ -71,9 +77,15 @@ class Product {
   final String? rentUnit;
   final int? deposit;
   final String? defectNote;
+
+  /// Catatan pemakaian (opsional, maks 100 karakter), mis. "Dipakai 1 semester".
+  final String? usageNote;
   final bool negotiable;
   final int imageCount;
   final List<String> imageUrls;
+
+  /// Thumbnail untuk grid (sejajar dengan [imageUrls]; kosong = pakai gambar penuh).
+  final List<String> thumbUrls;
   final List<Uint8List> photoBytesList;
   final ProductStatus status;
   final int extensionCount;
@@ -82,12 +94,32 @@ class Product {
   /// dipulihkan lewat antrean moderasi.
   final bool hidden;
 
+  /// Jumlah pengguna yang menyimpan (love), dari server.
+  final int saveCount;
+
+  /// Apakah love-ku sudah terhitung di [saveCount] saat data dimuat.
+  final bool savedByMe;
+
+  /// Jumlah love yang ditampilkan; [savedNow] = status love-ku saat ini.
+  int loveCount(bool savedNow) {
+    final n = saveCount - (savedByMe ? 1 : 0) + (savedNow ? 1 : 0);
+    return n < 0 ? 0 : n;
+  }
+
   bool get isRent => listingType == ListingType.rent;
+  bool get isFree => listingType == ListingType.free;
+
+  /// Label jenis di kartu: Dijual / Disewakan / Gratis.
+  String get kindLabel => isRent ? 'Disewakan' : (isFree ? 'Gratis' : 'Dijual');
+
+  /// Kategori yang ditampilkan (sama dengan tag di database).
+  String get categoryLabel => category;
   bool get isUsed => condition == ItemCondition.used;
   bool get isSold => status == ProductStatus.sold;
 
-  String get priceLabel =>
-      isRent ? '${formatRp(price)} /$rentUnit' : formatRp(price);
+  String get priceLabel => isFree
+      ? 'Gratis'
+      : (isRent ? '${formatRp(price)} /$rentUnit' : formatRp(price));
 
   String get statusLabel {
     switch (status) {
@@ -125,13 +157,17 @@ class Product {
       rentUnit: rentUnit,
       deposit: deposit,
       defectNote: defectNote,
+      usageNote: usageNote,
       negotiable: negotiable,
       imageCount: imageCount,
+      thumbUrls: thumbUrls,
       imageUrls: imageUrls ?? this.imageUrls,
       photoBytesList: photoBytesList ?? this.photoBytesList,
       status: status ?? this.status,
       extensionCount: extensionCount ?? this.extensionCount,
       hidden: hidden ?? this.hidden,
+      saveCount: saveCount,
+      savedByMe: savedByMe,
     );
   }
 }
@@ -152,6 +188,7 @@ class NewProductInput {
     this.rentUnit,
     this.deposit,
     this.defectNote,
+    this.usageNote,
     this.negotiable = true,
   });
 
@@ -168,5 +205,6 @@ class NewProductInput {
   final String? rentUnit;
   final int? deposit;
   final String? defectNote;
+  final String? usageNote;
   final bool negotiable;
 }
