@@ -12,7 +12,7 @@ final List<RouteBase> notificationSubRoutes = [
   ),
 ];
 
-/// Rute lengkap /notifications untuk pratinjau fitur sendirian (`runFeaturePreview`).
+/// Rute lengkap /notifications.
 final List<RouteBase> notificationRoutes = [
   GoRoute(
     path: '/notifications',

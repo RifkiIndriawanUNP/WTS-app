@@ -36,7 +36,7 @@ class SupabaseMarketRepository implements MarketRepository {
       'id, seller_id, seller_username, seller_avatar, seller_prodi, title, '
       'description, listing_type, price, rent_unit, deposit, condition, '
       'defect_note, usage_note, negotiable, meeting_point, status, expires_at, '
-      'extension_count, created_at, tags, images';
+      'extension_count, created_at, tags, images, save_count, is_saved';
 
   final Map<String, Product> _cache = {};
   final Map<String, AppUser> _users = {};
@@ -124,6 +124,7 @@ class SupabaseMarketRepository implements MarketRepository {
     if (f.maxPrice != null) q = q.lte('price', f.maxPrice!);
     if (f.onlyAvailable) q = q.eq('status', 'available');
     if (f.onlyNegotiable) q = q.eq('negotiable', true);
+    if (f.onlyFixedPrice) q = q.eq('negotiable', false);
     if (f.onlySaved) q = q.eq('is_saved', true);
     if (f.onlyMine) q = q.eq('is_mine', true);
     if (query.sellerUsername != null) {
@@ -398,6 +399,8 @@ class SupabaseMarketRepository implements MarketRepository {
       },
       extensionCount: (r['extension_count'] as num?)?.toInt() ?? 0,
       hidden: status == 'hidden',
+      saveCount: (r['save_count'] as num?)?.toInt() ?? 0,
+      savedByMe: r['is_saved'] as bool? ?? false,
     );
   }
 

@@ -1,6 +1,11 @@
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
+
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:wts/core/services/upload_queue.dart';
+
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -17,6 +22,10 @@ import '../widgets/image_viewer.dart';
 import '../widgets/post_image_gallery.dart';
 import '../widgets/post_tag_chip.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+import '../../../../shared/widgets/photo_source_sheet.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Layar "Buat Postingan" (dan "Ubah Postingan" bila [editing] diisi).
 /// Menutup dengan [Post] hasil (dibuat/diubah), atau null bila dibatalkan.
@@ -64,6 +73,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
       _images.addAll(post.images);
     } else {
       _loadDraft();
+      _restoreFailedUpload();
     }
   }
 
@@ -78,6 +88,18 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
   }
 
   // ---- Draf --------------------------------------------------------------
+
+  /// Unggahan sebelumnya gagal: kembalikan gambar & info kuesioner (teksnya
+  /// sudah ada di draf perangkat).
+  void _restoreFailedUpload() {
+    final failed = ref.read(uploadQueueProvider.notifier).takeFailedPost();
+    if (failed == null) {
+      return;
+    }
+    _images.addAll(failed.images);
+    _deadline = failed.questionnaire?.deadline;
+    _minutes.text = failed.questionnaire?.durationMin?.toString() ?? '';
+  }
 
   Future<void> _loadDraft() async {
     final draft = await PostDraftStore.load();
@@ -190,7 +212,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(glassSnackBar(message));
   }
 
   // ---- Gambar ------------------------------------------------------------
@@ -202,27 +224,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
       _snack('Maksimal ${PostRules.maxImages} gambar');
       return;
     }
-    final source = await showHomeSheet<ImageSource>(
-      context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const WIcon(Icons.photo_library_outlined, color: HomeColors.blue),
-              title: Text('Pilih dari galeri', style: HomeText.s(15, weight: FontWeight.w600)),
-              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
-            ),
-            ListTile(
-              leading: const WIcon(Icons.photo_camera_outlined, color: HomeColors.blue),
-              title: Text('Ambil foto', style: HomeText.s(15, weight: FontWeight.w600)),
-              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
-            ),
-          ],
-        ),
-      ),
-    );
+    final source = await pickPhotoSource(context);
     if (source == null || !mounted) {
       return;
     }
@@ -245,17 +247,17 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
       if (source == ImageSource.camera || remaining == 1) {
         final one = await picker.pickImage(
           source: source,
-          maxWidth: 1600,
-          maxHeight: 1600,
-          imageQuality: 92,
+          maxWidth: 1080,
+          maxHeight: 1080,
+          imageQuality: 70,
         );
         picked = one == null ? [] : [one];
       } else {
         picked = await picker.pickMultiImage(
           limit: remaining,
-          maxWidth: 1600,
-          maxHeight: 1600,
-          imageQuality: 92,
+          maxWidth: 1080,
+          maxHeight: 1080,
+          imageQuality: 70,
         );
       }
       if (!mounted || picked.isEmpty) {
@@ -287,7 +289,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
 
   Future<void> _pickDeadline() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await showGlassDatePicker(
       context: context,
       initialDate: _deadline ?? now.add(const Duration(days: 7)),
       firstDate: now,
@@ -303,15 +305,21 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
+    final uploads = ref.read(uploadQueueProvider.notifier);
+    if (!_isEdit && ref.read(uploadQueueProvider).post) {
+      _snack('Postingan sebelumnya masih diunggah. Tunggu sebentar.');
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
     });
-    final controller = ref.read(feedControllerProvider.notifier);
     try {
-      final Post result;
+      Post? result;
       if (_isEdit) {
-        result = await controller.updateCaption(widget.editing!, _caption);
+        result = await ref
+            .read(feedControllerProvider.notifier)
+            .updateCaption(widget.editing!, _caption);
       } else {
         final link = _link.text.trim();
         final questionnaire = _isQuestionnaire(tags) && link.isNotEmpty
@@ -321,23 +329,27 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                 durationMin: int.tryParse(_minutes.text.trim()),
               )
             : null;
-        result = await controller.createPost(
-          PostDraft(
-            caption: _caption.trim(),
-            tagIds: List.of(_tagIds),
-            images: List.of(_images),
-            isAnonymous: _anonymous,
-            lifetimeDays: _days,
-            questionnaire: questionnaire,
-          ),
+        final draft = PostDraft(
+          caption: _caption.trim(),
+          tagIds: List.of(_tagIds),
+          images: List.of(_images),
+          isAnonymous: _anonymous,
+          lifetimeDays: _days,
+          questionnaire: questionnaire,
         );
         _draftTimer?.cancel();
-        await PostDraftStore.clear();
+        // Teks tetap tersimpan di draf sampai unggahan berhasil.
+        await _saveDraft();
+        if (!mounted) {
+          return;
+        }
+        // Formulir langsung ditutup; progres tampil di tombol "+" Home.
+        unawaited(uploads.sendPost(draft, ScaffoldMessenger.of(context)));
       }
       if (!mounted) {
         return;
       }
-      // Gambar sudah terkirim: kosongkan agar PopScope tidak bertanya lagi.
+      // Gambar sudah diserahkan: kosongkan agar PopScope tidak bertanya lagi.
       setState(_images.clear);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -385,7 +397,11 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
         if (required)
           TextSpan(
             text: '*',
-            style: HomeText.s(16, weight: FontWeight.w700, color: HomeColors.danger),
+            style: HomeText.s(
+              16,
+              weight: FontWeight.w700,
+              color: HomeColors.danger.textTone,
+            ),
           ),
       ],
     ),
@@ -393,7 +409,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
 
   InputDecoration _plain(String hint, {String? error}) => InputDecoration(
     hintText: hint,
-    hintStyle: HomeText.s(15, color: HomeColors.faint),
+    hintStyle: HomeText.s(15, color: HomeColors.faint.textTone),
     errorText: error,
     border: InputBorder.none,
     enabledBorder: InputBorder.none,
@@ -409,7 +425,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xFFE1E7F5), width: 1.5),
+      border: Border.all(color: Color(0xFFE1E7F5).lineTone, width: 1.5),
     ),
     child: child,
   );
@@ -425,7 +441,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
       canPop: _images.isEmpty || _isEdit,
       onPopInvokedWithResult: (didPop, _) => _confirmLeave(didPop),
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: Colors.white.surfaceTone,
         body: SafeArea(
           child: Column(
             children: [
@@ -433,12 +449,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
                 child: Row(
                   children: [
-                    HomeCircleButton(
-                      icon: Icons.chevron_left_rounded,
-                      iconSize: 32,
-                      tooltip: 'Kembali',
-                      onTap: () => Navigator.of(context).maybePop(),
-                    ),
+                    const WtsBackButton(),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
@@ -449,7 +460,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                     Opacity(
                       opacity: _canSubmit || _submitting ? 1 : 0.5,
                       child: Material(
-                        color: HomeColors.blue,
+                        color: HomeColors.blue.surfaceTone,
                         borderRadius: BorderRadius.circular(100),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(100),
@@ -460,12 +471,12 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                             alignment: Alignment.center,
                             padding: const EdgeInsets.symmetric(horizontal: 22),
                             child: _submitting
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 20,
                                     height: 20,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2.4,
-                                      color: Colors.white,
+                                      color: Colors.white.textTone,
                                     ),
                                   )
                                 : Text(
@@ -473,7 +484,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                                     style: HomeText.s(
                                       16,
                                       weight: FontWeight.w700,
-                                      color: Colors.white,
+                                      color: Colors.white.textTone,
                                     ),
                                   ),
                           ),
@@ -498,7 +509,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                           anonymous: _anonymous,
                           username: _anonymous ? null : user?.username,
                           size: 48,
-                          background: const Color(0xFFE3E8F7),
+                          background: Color(0xFFE3E8F7).surfaceTone,
                           foreground: HomeColors.muted,
                         ),
                         const SizedBox(width: 12),
@@ -521,7 +532,10 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                                 ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: HomeText.s(13, color: HomeColors.muted),
+                                style: HomeText.s(
+                                  13,
+                                  color: HomeColors.muted.textTone,
+                                ),
                               ),
                             ],
                           ),
@@ -534,15 +548,15 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
                         decoration: BoxDecoration(
-                          color: HomeColors.tint,
+                          color: HomeColors.tint.surfaceTone,
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Row(
                           children: [
-                            const WIcon(
+                            WIcon(
                               Icons.edit_note_rounded,
                               size: 20,
-                              color: HomeColors.blue,
+                              color: HomeColors.blue.textTone,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -564,7 +578,11 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                         child: Text(
                           'Hanya isi postingan yang bisa diubah (dalam 24 jam pertama). '
                           'Tag, gambar, dan pilihan anonim tetap.',
-                          style: HomeText.s(13, color: HomeColors.muted, height: 1.45),
+                          style: HomeText.s(
+                            13,
+                            color: HomeColors.muted.textTone,
+                            height: 1.45,
+                          ),
                         ),
                       ),
 
@@ -573,7 +591,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFE6EAF5)),
+                        border: Border.all(color: Color(0xFFE6EAF5).lineTone),
                       ),
                       child: Row(
                         children: [
@@ -585,12 +603,18 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                               children: [
                                 Text(
                                   'Posting anonim',
-                                  style: HomeText.s(15, weight: FontWeight.w700),
+                                  style: HomeText.s(
+                                    15,
+                                    weight: FontWeight.w700,
+                                  ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   'Namamu disembunyikan dari feed',
-                                  style: HomeText.s(13, color: HomeColors.muted),
+                                  style: HomeText.s(
+                                    13,
+                                    color: HomeColors.muted.textTone,
+                                  ),
                                 ),
                               ],
                             ),
@@ -606,7 +630,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                             activeThumbColor: Colors.white,
                             activeTrackColor: HomeColors.blue,
                             inactiveThumbColor: Colors.white,
-                            inactiveTrackColor: const Color(0xFFCBD5E1),
+                            inactiveTrackColor: Color(0xFFCBD5E1).lineTone,
                             trackOutlineColor: const WidgetStatePropertyAll(
                               Colors.transparent,
                             ),
@@ -621,7 +645,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                     const SizedBox(height: 4),
                     Text(
                       'Pilih 1–${PostRules.maxTags} kategori.',
-                      style: HomeText.s(13, color: HomeColors.muted),
+                      style: HomeText.s(13, color: HomeColors.muted.textTone),
                     ),
                     const SizedBox(height: 12),
                     if (tagsAsync.isLoading)
@@ -667,7 +691,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFE6EAF5)),
+                        border: Border.all(color: Color(0xFFE6EAF5).lineTone),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -678,7 +702,11 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                             maxLines: null,
                             textCapitalization: TextCapitalization.sentences,
                             textInputAction: TextInputAction.next,
-                            style: HomeText.s(20, weight: FontWeight.w700, height: 1.3),
+                            style: HomeText.s(
+                              20,
+                              weight: FontWeight.w700,
+                              height: 1.3,
+                            ),
                             decoration: _plain('Judul (opsional)'),
                             onChanged: (_) => _changed(),
                           ),
@@ -691,7 +719,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                             textCapitalization: TextCapitalization.sentences,
                             style: HomeText.s(
                               16,
-                              color: const Color(0xFF475569),
+                              color: Color(0xFF475569).textTone,
                               height: 1.5,
                             ),
                             decoration: _plain(
@@ -714,7 +742,10 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                           controller: _link,
                           keyboardType: TextInputType.url,
                           style: HomeText.s(15),
-                          decoration: _plain('https://forms.gle/...', error: _linkError),
+                          decoration: _plain(
+                            'https://forms.gle/...',
+                            error: _linkError,
+                          ),
                           onChanged: (_) => _changed(),
                         ),
                       ),
@@ -764,7 +795,10 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                         const Spacer(),
                         Text(
                           '${_images.length}/${PostRules.maxImages}',
-                          style: HomeText.s(13, color: HomeColors.muted),
+                          style: HomeText.s(
+                            13,
+                            color: HomeColors.muted.textTone,
+                          ),
                         ),
                       ],
                     ),
@@ -795,13 +829,13 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                               borderRadius: BorderRadius.circular(18),
                               child: CustomPaint(
                                 painter: const _DashedRRect(18),
-                                child: const SizedBox(
+                                child: SizedBox(
                                   width: 88,
                                   height: 88,
                                   child: WIcon(
                                     Icons.add_rounded,
                                     size: 30,
-                                    color: HomeColors.blue,
+                                    color: HomeColors.blue.textTone,
                                   ),
                                 ),
                               ),
@@ -812,7 +846,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                     const SizedBox(height: 6),
                     Text(
                       'JPG, PNG, atau WebP. Tanpa GIF atau video.',
-                      style: HomeText.s(13, color: HomeColors.muted),
+                      style: HomeText.s(13, color: HomeColors.muted.textTone),
                     ),
 
                     // Durasi
@@ -842,7 +876,10 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                         padding: const EdgeInsets.only(top: 16),
                         child: Text(
                           _error!,
-                          style: HomeText.s(14, color: HomeColors.danger),
+                          style: HomeText.s(
+                            14,
+                            color: HomeColors.danger.textTone,
+                          ),
                         ),
                       ),
                   ],
@@ -853,15 +890,17 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: Material(
-                  color: Colors.white,
-                  elevation: 5,
-                  shadowColor: const Color(0x261E3A8A),
+                  color: Colors.white.surfaceTone,
+                  elevation: 0,
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFE6EAF5)),
+                      border: Border.all(color: Color(0xFFE6EAF5).lineTone),
                     ),
                     child: Row(
                       children: [
@@ -870,14 +909,20 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                               ? () => _pickImages(ImageSource.gallery)
                               : null,
                           tooltip: 'Pilih dari galeri',
-                          icon: const WIcon(Icons.image_outlined, color: HomeColors.blue),
+                          icon: WIcon(
+                            Icons.image_outlined,
+                            color: HomeColors.blue.textTone,
+                          ),
                         ),
                         IconButton(
                           onPressed: canAddImage
                               ? () => _pickImages(ImageSource.camera)
                               : null,
                           tooltip: 'Ambil foto',
-                          icon: const WIcon(Icons.photo_camera_outlined, color: HomeColors.blue),
+                          icon: WIcon(
+                            Icons.photo_camera_outlined,
+                            color: HomeColors.blue.textTone,
+                          ),
                         ),
                         const Spacer(),
                         Padding(
@@ -887,7 +932,7 @@ class _PostFormScreenState extends ConsumerState<PostFormScreen> {
                             style: HomeText.s(
                               14,
                               weight: FontWeight.w500,
-                              color: HomeColors.muted,
+                              color: HomeColors.muted.textTone,
                             ),
                           ),
                         ),
@@ -967,14 +1012,14 @@ class _Thumb extends StatelessWidget {
                 child: Container(
                   width: 22,
                   height: 22,
-                  decoration: const BoxDecoration(
-                    color: Colors.black54,
+                  decoration: BoxDecoration(
+                    color: Colors.black54.surfaceTone,
                     shape: BoxShape.circle,
                   ),
-                  child: const WIcon(
+                  child: WIcon(
                     Icons.close_rounded,
                     size: 14,
-                    color: Colors.white,
+                    color: Colors.white.textTone,
                   ),
                 ),
               ),

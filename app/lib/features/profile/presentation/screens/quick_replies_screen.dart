@@ -1,10 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/profile_settings_providers.dart';
 import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
 import '../../../../shared/widgets/wts_menu.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+import '../../../../shared/widgets/wts_dialog.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Chat cepat: daftar pesan sekali ketuk. Tahan dan geser untuk mengurutkan.
 class QuickRepliesScreen extends ConsumerWidget {
@@ -16,7 +21,7 @@ class QuickRepliesScreen extends ConsumerWidget {
     int? index,
     String initial = '',
   }) async {
-    final text = await showDialog<String>(
+    final text = await showGlassDialog<String>(
       context: context,
       builder: (_) => _TextDialog(
         title: index == null ? 'Tambah chat cepat' : 'Ubah chat cepat',
@@ -45,6 +50,7 @@ class QuickRepliesScreen extends ConsumerWidget {
     final full = replies.length >= ProfileSettings.maxQuickReplies;
 
     return ProfileScaffold(
+      backgroundColor: Colors.white.surfaceTone,
       title: 'Chat cepat',
       bottom: PillButton(
         label: 'Tambah chat cepat',
@@ -67,7 +73,7 @@ class QuickRepliesScreen extends ConsumerWidget {
               'Balas lebih cepat dengan satu ketukan. Pesan ini muncul di atas '
               'kolom pesan saat kamu mengobrol. Tahan dan geser untuk mengubah '
               'urutan.',
-              style: pjs(14, color: PC.muted, height: 1.45),
+              style: pjs(14, color: PC.muted.textTone, height: 1.45),
             ),
           ),
           Padding(
@@ -80,27 +86,28 @@ class QuickRepliesScreen extends ConsumerWidget {
                     style: pjs(
                       12.5,
                       w: FontWeight.w700,
-                      color: PC.label,
+                      color: PC.label.textTone,
                       letterSpacing: 0.4,
                     ),
                   ),
                 ),
                 Text(
                   '${replies.length} dari ${ProfileSettings.maxQuickReplies}',
-                  style: pjs(13, color: PC.label),
+                  style: pjs(13, color: PC.label.textTone),
                 ),
               ],
             ),
           ),
           if (replies.isEmpty)
             PCard(
+              borderColor: Color(0xFFDDE3F3).lineTone,
               children: [
                 Padding(
                   padding: const EdgeInsets.all(24),
                   child: Center(
                     child: Text(
                       'Belum ada chat cepat',
-                      style: pjs(14, color: PC.muted),
+                      style: pjs(14, color: PC.muted.textTone),
                     ),
                   ),
                 ),
@@ -109,24 +116,18 @@ class QuickRepliesScreen extends ConsumerWidget {
           else
             DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: Colors.white.surfaceTone,
                 borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF2563EB).withValues(alpha: 0.06),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
                 child: Material(
-                  color: Colors.white,
+                  color: Colors.white.surfaceTone,
                   child: ReorderableListView(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     buildDefaultDragHandles: false,
+                    // ignore: deprecated_member_use
                     onReorder: c.reorderQuickReply,
                     children: [
                       for (var i = 0; i < replies.length; i++)
@@ -181,19 +182,19 @@ class _ReplyRow extends StatelessWidget {
       index: index,
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Colors.white.surfaceTone,
           border: last
               ? null
-              : const Border(bottom: BorderSide(color: PC.line)),
+              : Border(bottom: BorderSide(color: PC.line.lineTone)),
         ),
         padding: const EdgeInsets.fromLTRB(14, 0, 4, 0),
         height: 56,
         child: Row(
           children: [
-            const WIcon(
+            WIcon(
               Icons.drag_indicator_rounded,
               size: 22,
-              color: Color(0xFF94A3B8),
+              color: Color(0xFF94A3B8).textTone,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -207,9 +208,9 @@ class _ReplyRow extends StatelessWidget {
             Builder(
               builder: (btnContext) => IconButton(
                 tooltip: 'Menu',
-                icon: const WIcon(
+                icon: WIcon(
                   Icons.more_horiz_rounded,
-                  color: Color(0xFF475569),
+                  color: Color(0xFF475569).textTone,
                 ),
                 onPressed: () async {
                   final v = await showWtsMenu<String>(
@@ -274,11 +275,8 @@ class _TextDialogState extends State<_TextDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      title: Text(widget.title, style: pjs(18, w: FontWeight.w800)),
+    return WtsDialog(
+      title: widget.title,
       content: TextField(
         controller: _c,
         autofocus: true,
@@ -288,13 +286,14 @@ class _TextDialogState extends State<_TextDialog> {
         onSubmitted: (v) => Navigator.of(context).pop(v),
       ),
       actions: [
-        TextButton(
+        WtsDialogButton(
+          label: 'Batal',
+          style: WtsDialogButtonStyle.outlinePrimary,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
         ),
-        TextButton(
+        WtsDialogButton(
+          label: 'Simpan',
           onPressed: () => Navigator.of(context).pop(_c.text),
-          child: const Text('Simpan'),
         ),
       ],
     );

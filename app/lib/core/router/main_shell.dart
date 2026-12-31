@@ -1,22 +1,34 @@
+import 'package:wts/core/router/tab_reselect.dart';
+import 'package:wts/core/theme/dark_palette.dart';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/chat/presentation/chat_list_providers.dart';
 import '../../features/notifications/presentation/notification_providers.dart';
+import '../../core/theme/dark_filter.dart' show DarkModeScope;
 import '../../shared/widgets/app_icons.dart';
 import '../../shared/widgets/app_ui.dart' show pjs;
+import '../../shared/widgets/liquid_glass.dart' show LiquidGlassRim;
 import 'app_tabs.dart';
 import 'nav_collapse.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 const _kNavBlue = Color(0xFF2563EB);
 const _kNavIdle = Color(0xFF1F2937);
-const _kNavSelectedBg = Color(0xFFE3EEFC);
-const _kNavSelectedBorder = Color(0xFFC9DBF8);
+const _kNavSelectedBg = Color(0x8CCFE0FF); // biru kaca ~55%
+const _kNavSelectedBorder = Color(0xD9FFFFFF); // putih kaca
+
+// Mode gelap.
+const _kNavDarkBar = AppDark.navBar;
+const _kNavDarkIdle = AppDark.navIdle;
+const _kNavDarkSelBg = AppDark.navSelected;
+const _kNavDarkSelBorder = AppDark.navSelectedBorder;
+const _kNavDarkSelFg = AppDark.navSelectedText;
 
 /// Kerangka 5 tab dengan navigasi bawah kapsul melayang.
 /// Saat [navCollapsedProvider] true, kapsul menyusut ke kiri menjadi
@@ -48,47 +60,59 @@ class MainShell extends ConsumerWidget {
     final index = navigationShell.currentIndex;
     final edgeToEdge = index < kAppTabs.length && kAppTabs[index].edgeToEdge;
 
-    Widget scaffold(int nested) => Scaffold(
-      backgroundColor: Colors.transparent,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: SafeArea(
-              // Halaman yang di-push menutupi layar penuh (tanpa SafeArea atas
-              // dari shell); halaman itu mengurus status bar sendiri.
-              top: !(edgeToEdge || nested > 0),
-              bottom: false,
-              child: navigationShell,
+    Widget scaffold(int nested) {
+      // Halaman yang di-push selalu punya tombol kembali: navbar disembunyikan.
+      final hideNav = nested > 0;
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: SafeArea(
+                // Halaman yang di-push menutupi layar penuh (tanpa SafeArea
+                // atas dari shell); halaman itu mengurus status bar sendiri.
+                top: !(edgeToEdge || nested > 0),
+                bottom: false,
+                child: navigationShell,
+              ),
             ),
-          ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 380),
-            curve: Curves.easeInOutCubic,
-            left: collapsed ? kNavCollapsedLeft : kNavSideGap,
-            bottom: nested > 0
-                ? -(kNavHeight + 40)
-                : (collapsed ? navCircleBottom(context) : base),
-            width: collapsed ? kNavCircle : fullWidth,
-            height: collapsed ? kNavCircle : kNavHeight,
-            child: GlassNavBar(
-              currentIndex: index,
-              collapsed: collapsed,
-              fullWidth: fullWidth,
-              badges: {2: chatUnread, 3: notifUnread},
-              onExpand: () => ref.read(navCollapsedProvider.notifier).set(false),
-              onTap: (i) {
-                if (i != index) {
-                  // Tab lain selalu mulai dengan navbar penuh.
-                  ref.read(navCollapsedProvider.notifier).set(false);
-                }
-                navigationShell.goBranch(i, initialLocation: i == index);
-              },
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeInOutCubic,
+              left: collapsed ? kNavCollapsedLeft : kNavSideGap,
+              bottom: hideNav
+                  ? -(kNavHeight + 40)
+                  : (collapsed ? navCircleBottom(context) : base),
+              width: collapsed ? kNavCircle : fullWidth,
+              height: collapsed ? kNavCircle : kNavHeight,
+              child: GlassNavBar(
+                currentIndex: index,
+                collapsed: collapsed,
+                fullWidth: fullWidth,
+                badges: {2: chatUnread, 3: notifUnread},
+                onExpand: () =>
+                    ref.read(navCollapsedProvider.notifier).set(false),
+                onTap: (i) {
+                  if (i != index) {
+                    // Tab lain selalu mulai dengan navbar penuh.
+                    ref.read(navCollapsedProvider.notifier).set(false);
+                  }
+                  // Dari halaman fitur Profil: ketuk tab mana pun kembali ke
+                  // halaman utama tab itu.
+                  navigationShell.goBranch(i, initialLocation: i == index);
+                  // Tab aktif diketuk lagi: gulir ke atas (Home & Market
+                  // sekaligus refresh).
+                  if (i == index) {
+                    ref.read(tabReselectProvider.notifier).fire(i);
+                  }
+                },
+              ),
             ),
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    }
 
     final depth = index < nestedDepths.length ? nestedDepths[index] : null;
     if (depth == null) {
@@ -147,45 +171,56 @@ class _GlassNavBarState extends State<GlassNavBar> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = DarkModeScope.of(context);
     final collapsed = widget.collapsed;
     final radius = BorderRadius.circular(
       collapsed ? kNavCircle / 2 : kNavHeight / 2,
     );
     final trackW = widget.fullWidth - _pad * 2;
     final trackH = kNavHeight - _pad * 2;
+    final blurSigma = dark ? 10.0 : 28.0;
 
     return AnimatedScale(
       scale: _pressed ? 1.04 : 1,
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutBack,
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(
-              color: const Color(
-                0xFF1E293B,
-              ).withValues(alpha: _pressed ? .20 : .12),
-              blurRadius: _pressed ? 26 : 20,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
+        decoration: BoxDecoration(borderRadius: radius),
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
             child: DecoratedBox(
+              // Kaca (frosted glass): isi di belakang navbar terlihat samar.
               decoration: BoxDecoration(
-                color: collapsed
-                    ? const Color(0xFFFEF1E8).withValues(alpha: .96)
-                    : Colors.white.withValues(alpha: .92),
-                borderRadius: radius,
-                border: Border.all(
-                  color: collapsed
-                      ? Colors.white
-                      : const Color(0xFFE5E7EB).withValues(alpha: .9),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: dark
+                      ? [
+                          _kNavDarkBar
+                              .withValues(alpha: collapsed ? .48 : .34)
+                              .surfaceTone,
+                          _kNavDarkBar
+                              .withValues(alpha: collapsed ? .36 : .22)
+                              .surfaceTone,
+                        ]
+                      : [
+                          Colors.white
+                              .withValues(alpha: collapsed ? .70 : .62)
+                              .surfaceTone,
+                          Colors.white
+                              .withValues(alpha: collapsed ? .55 : .42)
+                              .surfaceTone,
+                        ],
                 ),
+                borderRadius: radius,
+                border: dark
+                    ? null
+                    : Border.all(
+                        color: Colors.white.withValues(alpha: .85).lineTone,
+                        width: 1.2,
+                      ),
               ),
               child: Stack(
                 children: [
@@ -246,6 +281,13 @@ class _GlassNavBarState extends State<GlassNavBar> {
                       ),
                     ),
                   ),
+                  if (dark)
+                    Positioned.fill(
+                      child: LiquidGlassRim(
+                        borderRadius: radius,
+                        isDark: true,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -386,9 +428,21 @@ class _NavTrackState extends State<_NavTrack> {
                 curve: Curves.easeOutBack,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: _kNavSelectedBg,
-                    borderRadius: BorderRadius.circular(widget.height / 2),
-                    border: Border.all(color: _kNavSelectedBorder),
+                    color:
+                        (DarkModeScope.of(context)
+                                ? _kNavDarkSelBg
+                                : _kNavSelectedBg)
+                            .surfaceTone,
+                    borderRadius: BorderRadius.circular(
+                      DarkModeScope.of(context) ? 24 : widget.height / 2,
+                    ),
+                    border: Border.all(
+                      color:
+                          (DarkModeScope.of(context)
+                                  ? _kNavDarkSelBorder
+                                  : _kNavSelectedBorder)
+                              .lineTone,
+                    ),
                   ),
                 ),
               ),
@@ -432,7 +486,10 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? _kNavBlue : _kNavIdle;
+    final dark = DarkModeScope.of(context);
+    final color = selected
+        ? (dark ? _kNavDarkSelFg : _kNavBlue)
+        : (dark ? _kNavDarkIdle : _kNavIdle);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [

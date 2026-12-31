@@ -1,6 +1,11 @@
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/glass_sort_menu.dart';
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:wts/shared/widgets/wts_overlay.dart';
+
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -19,6 +24,9 @@ import '../../../moderation/presentation/widgets/report_sheet.dart';
 import '../../domain/post.dart';
 import '../providers/feed_providers.dart';
 import '../../../../shared/widgets/app_icons.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
+import 'package:wts/shared/widgets/glass_surface.dart';
 
 /// Overlay komentar ala YouTube: lembar yang naik dari bawah (± 82% layar)
 /// menutupi bilah navigasi, dengan postingan masih terlihat di baliknya.
@@ -43,7 +51,7 @@ Future<void> showPostCommentsSheet(
     enableDrag: false,
     backgroundColor: Colors.transparent,
     elevation: 0,
-    barrierColor: Colors.black.withValues(alpha: 0.32),
+    barrierColor: kWtsBarrierColor,
     builder: (_) => PostCommentsSheet(post: post, onCountDelta: onCountDelta),
   );
 }
@@ -141,13 +149,11 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(glassSnackBar(message));
   }
 
   void _bumpCount(int delta) {
-    ref
-        .read(feedControllerProvider.notifier)
-        .patchCommentCount(_postId, delta);
+    ref.read(feedControllerProvider.notifier).patchCommentCount(_postId, delta);
     widget.onCountDelta?.call(delta);
   }
 
@@ -382,17 +388,15 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
     }
   }
 
-  Future<void> _pickSort() async {
-    final picked = await showOptionPicker(
-      context,
-      title: 'Urutkan komentar',
-      options: [for (final s in CommentSort.values) s.label],
-      selected: _sort.label,
+  Future<void> _pickSort(BuildContext button) async {
+    final picked = await showGlassSortMenu<CommentSort>(
+      button,
+      values: CommentSort.values,
+      selected: _sort,
+      labelOf: (s) => s.label,
     );
     if (picked != null && mounted) {
-      setState(
-        () => _sort = CommentSort.values.firstWhere((s) => s.label == picked),
-      );
+      setState(() => _sort = picked);
     }
   }
 
@@ -400,7 +404,10 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     // Batas atas: penuh layar, menyisakan bilah status di atasnya.
-    _maxSize = math.min(1.0, (mq.size.height - mq.padding.top - 8) / mq.size.height);
+    _maxSize = math.min(
+      1.0,
+      (mq.size.height - mq.padding.top - 8) / mq.size.height,
+    );
     final initial = math.min(_initialSize, _maxSize);
 
     return DraggableScrollableSheet(
@@ -418,29 +425,32 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
         return Scaffold(
           backgroundColor: Colors.transparent,
           resizeToAvoidBottomInset: false,
-          body: Material(
-            color: Colors.white,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(28),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                Expanded(child: _scrollArea(scrollController)),
-                // Komposer naik mengikuti papan ketik.
-                AnimatedPadding(
-                  duration: const Duration(milliseconds: 120),
-                  padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
-                  child: ColoredBox(
-                    color: Colors.white,
-                    child: SafeArea(
-                      top: false,
-                      bottom: mq.viewInsets.bottom == 0,
-                      child: _composer(),
+          body: GlassSurface(
+            child: Material(
+              color: Colors.transparent,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: _scrollArea(scrollController)),
+                  // Komposer naik mengikuti papan ketik.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: AnimatedPadding(
+                      duration: const Duration(milliseconds: 120),
+                      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+                      child: ColoredBox(
+                        color: Colors.transparent,
+                        child: SafeArea(
+                          top: false,
+                          bottom: mq.viewInsets.bottom == 0,
+                          child: _composer(),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -461,14 +471,14 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
           delegate: _SheetHeaderDelegate(
             extent: _headerExtent,
             child: ColoredBox(
-              color: Colors.white,
+              color: Colors.transparent,
               child: Column(
                 children: [
                   _header(),
-                  const Divider(
+                  Divider(
                     height: 1,
                     thickness: 1,
-                    color: HomeColors.line,
+                    color: HomeColors.line.lineTone,
                   ),
                 ],
               ),
@@ -476,7 +486,7 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
           sliver: SliverToBoxAdapter(child: _content(_comments)),
         ),
       ],
@@ -493,7 +503,7 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
           width: 52,
           height: 5,
           decoration: BoxDecoration(
-            color: const Color(0xFFD3D9E8),
+            color: Color(0xFFD3D9E8).surfaceTone,
             borderRadius: BorderRadius.circular(5),
           ),
         ),
@@ -509,45 +519,50 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
                   style: HomeText.s(
                     15,
                     weight: FontWeight.w600,
-                    color: HomeColors.muted,
+                    color: HomeColors.muted.textTone,
                   ),
                 ),
               ],
               const Spacer(),
               if (comments != null && comments.length > 1)
-                InkWell(
-                  onTap: _pickSort,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const WIcon(
-                          Icons.swap_vert_rounded,
-                          size: 18,
-                          color: Color(0xFF334155),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _sort.label,
-                          style: HomeText.s(
-                            14,
-                            weight: FontWeight.w500,
-                            color: const Color(0xFF334155),
+                Builder(
+                  builder: (button) => InkWell(
+                    onTap: () => _pickSort(button),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          WIcon(
+                            Icons.swap_vert_rounded,
+                            size: 18,
+                            color: Color(0xFF334155).textTone,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          Text(
+                            _sort.label,
+                            style: HomeText.s(
+                              14,
+                              weight: FontWeight.w500,
+                              color: Color(0xFF334155).textTone,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               IconButton(
                 onPressed: () => Navigator.of(context).maybePop(),
                 tooltip: 'Tutup',
-                icon: const WIcon(Icons.close_rounded, color: HomeColors.ink),
+                icon: WIcon(
+                  Icons.close_rounded,
+                  color: HomeColors.ink.textTone,
+                ),
               ),
             ],
           ),
@@ -558,10 +573,7 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
 
   Widget _content(List<Comment>? comments) {
     if (_loading && comments == null) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
-        child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
-      );
+      return Skeleton.list(count: 3);
     }
     if (_error != null && comments == null) {
       return Padding(
@@ -571,7 +583,7 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
             Text(
               _error!,
               textAlign: TextAlign.center,
-              style: HomeText.s(14, color: HomeColors.danger),
+              style: HomeText.s(14, color: HomeColors.danger.textTone),
             ),
             TextButton(onPressed: _load, child: const Text('Coba lagi')),
           ],
@@ -583,10 +595,10 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Column(
           children: [
-            const WIcon(
+            WIcon(
               Icons.chat_bubble_outline_rounded,
               size: 40,
-              color: HomeColors.faint,
+              color: HomeColors.faint.textTone,
             ),
             const SizedBox(height: 8),
             Text(
@@ -597,7 +609,7 @@ class _PostCommentsSheetState extends ConsumerState<PostCommentsSheet> {
               widget.post.isClosed
                   ? 'Komentar sudah ditutup.'
                   : 'Jadilah yang pertama berkomentar.',
-              style: HomeText.s(13, color: HomeColors.muted),
+              style: HomeText.s(13, color: HomeColors.muted.textTone),
             ),
           ],
         ),

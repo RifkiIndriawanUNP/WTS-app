@@ -1,10 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/home_ui.dart';
 import '../../domain/post.dart';
 import '../providers/home_shortcut_providers.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Lembar "tanda +": tambah/lepas kategori pintasan di baris atas Home.
 Future<void> showShortcutEditor(BuildContext context, List<PostTag> tags) {
@@ -39,7 +42,7 @@ class _ShortcutEditor extends ConsumerWidget {
             'Pilih kategori yang tampil di baris atas Home. "Semua" selalu ada. '
             'Minimal ${HomeShortcutRules.minTags} kategori lain '
             '(${chosen.length} dipilih).',
-            style: HomeText.s(13, color: HomeColors.muted, height: 1.4),
+            style: HomeText.s(13, color: HomeColors.muted.textTone, height: 1.4),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -50,17 +53,17 @@ class _ShortcutEditor extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
                 decoration: BoxDecoration(
-                  color: HomeColors.chipBg,
+                  color: HomeColors.chipBg.surfaceTone,
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const WIcon(Icons.lock_outline_rounded, size: 16, color: HomeColors.muted),
+                    WIcon(Icons.lock_outline_rounded, size: 16, color: HomeColors.muted.textTone),
                     const SizedBox(width: 6),
                     Text(
                       'Semua',
-                      style: HomeText.s(15, weight: FontWeight.w600, color: HomeColors.muted),
+                      style: HomeText.s(15, weight: FontWeight.w600, color: HomeColors.muted.textTone),
                     ),
                   ],
                 ),
@@ -75,10 +78,8 @@ class _ShortcutEditor extends ConsumerWidget {
                       ScaffoldMessenger.of(context)
                         ..hideCurrentSnackBar()
                         ..showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Minimal ${HomeShortcutRules.minTags} kategori selain "Semua".',
-                            ),
+                          glassSnackBar(
+                            'Minimal ${HomeShortcutRules.minTags} kategori selain "Semua".',
                           ),
                         );
                     }

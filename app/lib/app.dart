@@ -1,6 +1,5 @@
-// Aplikasi utama (dipakai main.dart). Router dan tema sama dengan preview.
-// Repository masih Fake*: ganti satu per satu di provider masing-masing
-// begitu implementasi Supabase-nya siap.
+// Aplikasi utama (dipakai main.dart), terhubung ke Supabase lewat provider
+// repository di tiap fitur.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -13,9 +12,11 @@ import 'core/router/auth_guard.dart';
 import 'core/router/navigator_keys.dart';
 import 'core/services/push_service.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/dark_filter.dart';
 import 'features/auth/auth_routes.dart';
 import 'features/auth/presentation/providers/auth_providers.dart';
 import 'features/notifications/presentation/notifications_page.dart' show openAppRoute;
+import 'features/profile/presentation/providers/profile_settings_providers.dart';
 import 'shared/widgets/widgets.dart';
 
 class WtsApp extends ConsumerStatefulWidget {
@@ -77,24 +78,30 @@ class _WtsAppState extends ConsumerState<WtsApp> {
 
   @override
   Widget build(BuildContext context) {
-    // Tema gelap belum didukung (palet UI saat ini terang). Saklar "Mode
-    // gelap" di Pengaturan sudah menyimpan pilihan di appThemeModeProvider;
-    // sambungkan ke `themeMode` setelah palet gelap siap.
+    // Mode gelap: pilihan Tema di Pengaturan dibaca di buildWithThemeMode
+    // (core/theme/dark_filter.dart), yang membungkus seluruh aplikasi.
     return MaterialApp.router(
       title: 'WTS',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       themeMode: ThemeMode.light,
       routerConfig: _router,
-      locale: const Locale('id', 'ID'),
-      supportedLocales: const [Locale('id', 'ID')],
+      locale:
+          ref.watch(profileSettingsProvider.select((s) => s.language)) ==
+              AppLanguage.en
+          ? const Locale('en')
+          : const Locale('id', 'ID'),
+      supportedLocales: const [Locale('id', 'ID'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      builder: (context, child) =>
-          LiquidBackground(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => buildWithThemeMode(
+        context,
+        ref,
+        LiquidBackground(child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

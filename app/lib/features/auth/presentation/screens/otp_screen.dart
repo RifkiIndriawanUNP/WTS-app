@@ -10,7 +10,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../auth_routes.dart';
 import '../../data/auth_repository.dart';
-import '../../data/fake_auth_repository.dart';
 import '../providers/auth_providers.dart';
 import '../widgets/auth_ui.dart';
 import '../widgets/otp_input.dart';
@@ -190,7 +189,6 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
     final recovering = ref.watch(
       authControllerProvider.select((s) => s.purpose == OtpPurpose.recovery),
     );
-    final simulated = ref.watch(authRepositoryProvider) is FakeAuthRepository;
     final email =
         ref.watch(authControllerProvider.select((s) => s.pendingEmail)) ?? '';
     final body = authText(
@@ -221,7 +219,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                           onBack: _changeEmail,
                         ),
                 ),
-                const SizedBox(height: 46),
+                const SizedBox(height: 8),
+                const Center(
+                  child: AuthMascot(
+                    'assets/images/mascot_email.webp',
+                    height: 178,
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 30),
                   child: Column(
@@ -367,19 +372,6 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
                     ),
                   ),
                 ),
-                if (kDebugMode && simulated) ...[
-                  const SizedBox(height: 10),
-                  Center(
-                    child: Text(
-                      'Mode simulasi: kode OTP = ${AppConstants.simulatedOtp}',
-                      style: authText(
-                        size: 11,
-                        weight: FontWeight.w500,
-                        color: AuthColors.legalGrey,
-                      ),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 33),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),

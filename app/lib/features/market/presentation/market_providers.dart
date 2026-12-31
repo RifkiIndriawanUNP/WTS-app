@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wts/core/audio/sfx.dart';
 import 'package:wts/core/session/session.dart';
 import 'package:wts/core/supabase/supabase_providers.dart';
-import 'package:wts/dummy/dummy.dart';
 import 'package:wts/features/auth/presentation/providers/auth_providers.dart';
 import 'package:wts/features/market/data/supabase_market_repository.dart';
 import 'package:wts/features/market/domain/market_repository.dart';
@@ -15,8 +15,7 @@ import 'package:wts/shared/models/app_user.dart';
 // cukup mengimpor file ini.
 export 'package:wts/features/market/domain/product_query.dart';
 
-/// Market online (Supabase). Pratinjau (main_preview.dart) menimpanya dengan
-/// FakeMarketRepository. Repo dibuat ulang saat akun berganti supaya cache
+/// Market online (Supabase). Repo dibuat ulang saat akun berganti supaya cache
 /// produk tidak terbawa ke akun lain.
 final marketRepositoryProvider = Provider<MarketRepository>((ref) {
   ref.watch(currentUserIdProvider);
@@ -78,15 +77,13 @@ final marketFilterProvider =
 );
 
 /// Produk yang disimpan. Online: dimuat dari tabel saved_products dan setiap
-/// perubahan ditulis ke sana (dibatalkan bila gagal). Repo palsu: hanya lokal,
-/// dengan favorit awal dari data contoh terpusat.
+/// perubahan ditulis ke sana (dibatalkan bila gagal).
 class SavedProductIds extends Notifier<Set<String>> {
   @override
   Set<String> build() {
-    final profile = ref.watch(currentProfileProvider);
+    ref.watch(currentProfileProvider);
     unawaited(_load());
-    final ids = kDummyFavorites[profile?.username] ?? const <String>[];
-    return {...ids};
+    return <String>{};
   }
 
   Future<void> _load() async {
@@ -99,9 +96,18 @@ class SavedProductIds extends Notifier<Set<String>> {
   void toggle(String id) {
     final next = {...state};
     final nowSaved = !next.remove(id);
-    if (nowSaved) next.add(id);
+    if (nowSaved) {
+      next.add(id);
+      SfxPlayer.play(Sfx.love);
+    }
     state = next;
     unawaited(_persist(id, nowSaved));
+  }
+
+  void add(String id) {
+    if (state.contains(id)) return;
+    state = {...state, id};
+    unawaited(_persist(id, true));
   }
 
   void remove(String id) {
@@ -341,3 +347,35 @@ class RecentSearches extends Notifier<List<String>> {
 
 final recentSearchesProvider =
     NotifierProvider<RecentSearches, List<String>>(RecentSearches.new);
+/// Hasil Market untuk pencarian global (tab Semua / Market di pencarian
+/// postingan). Diambil dari server, maks. 20 barang.
+final marketSearchProvider = FutureProvider.autoDispose
+    .family<List<Product>, String>((ref, query) async {
+  final q = query.trim();
+  if (q.isEmpty) return const [];
+  final page = await ref.watch(marketRepositoryProvider).fetchPage(
+    ProductQuery(
+      filter: MarketFilter(query: q),
+      limit: 20,
+      savedIds: ref.read(savedProductIdsProvider),
+      meId: ref.read(currentUserIdProvider),
+    ),
+  );
+  return page.items;
+});
+
+/// Barang tersedia terbaru yang diselipkan di feed Home (maks. 12, dari server).
+final homeFeedProductsProvider = FutureProvider.autoDispose<List<Product>>((
+  ref,
+) async {
+  ref.watch(currentUserIdProvider);
+  final page = await ref.watch(marketRepositoryProvider).fetchPage(
+    ProductQuery(
+      filter: const MarketFilter(onlyAvailable: true),
+      limit: 12,
+      savedIds: ref.read(savedProductIdsProvider),
+      meId: ref.read(currentUserIdProvider),
+    ),
+  );
+  return page.items;
+});

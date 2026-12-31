@@ -78,8 +78,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                   child: AuthBackButton(onPressed: _toLogin),
                 ),
                 const SizedBox(height: 32),
-                // Sementara: logo sebagai pengganti maskot.
-                Image.asset('assets/images/logo_wts.png', width: 160),
+                const AuthMascot('assets/images/mascot_lupa_sandi.webp'),
                 const SizedBox(height: 32),
                 Text(
                   recovery ? 'Lupa kata sandi?' : 'Lanjut dengan email',

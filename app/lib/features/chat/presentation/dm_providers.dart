@@ -4,7 +4,7 @@ import 'package:wts/core/supabase/supabase_providers.dart';
 import 'package:wts/features/chat/data/supabase_dm_repository.dart';
 import 'package:wts/features/chat/domain/dm.dart';
 
-/// Online (Supabase). Preview memakai override berisi FakeDmRepository.
+/// Pesan langsung (Supabase).
 ///
 /// Dibangun ulang saat akun berganti supaya data akun lama tidak terbawa.
 final dmRepositoryProvider = Provider<DmRepository>(

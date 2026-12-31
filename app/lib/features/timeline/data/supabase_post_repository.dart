@@ -139,6 +139,15 @@ class SupabasePostRepository implements PostRepository {
     return FeedPage(items: await _toPosts(ordered), hasMore: hasMore);
   });
 
+  @override
+  Future<List<Post>> fetchByIds(List<String> ids) => _guard(() async {
+    if (ids.isEmpty) return const <Post>[];
+    final rows = await _client.from('posts_public').select(_cols).inFilter('id', ids);
+    final byId = {for (final r in rows) r['id'] as String: r};
+    final ordered = [for (final id in ids) if (byId[id] != null) byId[id]!];
+    return _toPosts(ordered);
+  });
+
   // ---------- tulis ----------
   @override
   Future<Post> setVote(String postId, int vote) => _guard(() async {

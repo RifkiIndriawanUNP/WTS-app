@@ -1,3 +1,6 @@
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/page_transition.dart';
+import 'package:wts/shared/widgets/wts_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -19,21 +22,43 @@ abstract final class AppTheme {
           primary: dark ? AppColors.secondary : AppColors.navy,
           onPrimary: Colors.white,
           secondary: AppColors.secondary,
-          surface: dark ? AppColors.navyDeep : AppColors.tertiary,
-          onSurface: dark ? const Color(0xFFF1F5F9) : AppColors.navy,
-          onSurfaceVariant: dark
-              ? const Color(0xFF9FB0C8)
-              : const Color(0xFF475569),
+          surface: dark ? AppDark.page : AppColors.tertiary,
+          onSurface: dark ? AppDark.text : AppColors.navy,
+          onSurfaceVariant: dark ? AppDark.textMuted : const Color(0xFF475569),
           error: AppColors.error,
         );
+    // Permukaan bawaan Material (dialog, menu, sheet) ikut palet gelap.
+    final themed = dark
+        ? scheme.copyWith(
+            surfaceContainerLowest: AppDark.page,
+            surfaceContainerLow: AppDark.card,
+            surfaceContainer: AppDark.card,
+            surfaceContainerHigh: AppDark.soft,
+            surfaceContainerHighest: AppDark.raised,
+            outline: AppDark.lineStrong,
+            outlineVariant: AppDark.line,
+          )
+        : scheme;
 
-    final text = _textTheme(brightness)
-        .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface);
+    final text = _textTheme(
+      brightness,
+    ).apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface);
 
     return ThemeData(
       useMaterial3: true,
+      // iOS tetap memakai bawaan agar geser-untuk-kembali berfungsi.
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: SlideFadeTransitions(),
+          TargetPlatform.windows: SlideFadeTransitions(),
+          TargetPlatform.linux: SlideFadeTransitions(),
+          TargetPlatform.macOS: SlideFadeTransitions(),
+          TargetPlatform.fuchsia: SlideFadeTransitions(),
+        },
+      ),
       brightness: brightness,
-      colorScheme: scheme,
+      shadowColor: Colors.transparent,
+      colorScheme: themed,
       textTheme: text,
       // Semua Scaffold transparan agar LiquidBackground (di app.dart) terlihat.
       scaffoldBackgroundColor: Colors.transparent,
@@ -41,16 +66,20 @@ abstract final class AppTheme {
         cursorColor: AppColors.secondary,
         selectionHandleColor: AppColors.secondary,
       ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        modalBarrierColor: kWtsBarrierColor,
+      ),
+      dialogTheme: const DialogThemeData(barrierColor: kWtsBarrierColor),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: dark ? const Color(0xFF1E2B4A) : AppColors.navy,
+        backgroundColor: dark ? AppDark.raised : AppColors.navy,
         contentTextStyle: const TextStyle(color: Colors.white),
       ),
     );
   }
 
   /// Headline: Plus Jakarta Sans. Body & label: Inter (sesuai Figma).
-/// Headline: Plus Jakarta Sans. Body & label: Inter (sesuai Figma).
+  /// Headline: Plus Jakarta Sans. Body & label: Inter (sesuai Figma).
   static TextTheme _textTheme(Brightness brightness) {
     final base = brightness == Brightness.dark
         ? ThemeData.dark().textTheme

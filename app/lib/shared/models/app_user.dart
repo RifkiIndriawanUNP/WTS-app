@@ -3,10 +3,8 @@ import '../widgets/avatar_style.dart';
 
 /// Model pengguna ringan untuk tampilan (kartu, chat, notifikasi, Market).
 ///
-/// Satu-satunya sumber datanya adalah daftar akun terpusat: akun contoh di
-/// `lib/dummy/dummy_accounts.dart` (lewat [AppUserRegistry]) atau profil yang
-/// sedang masuk ([AppUser.fromProfile]). Nanti diisi dari view
-/// `profiles_public`.
+/// Sumber datanya adalah cache `profiles_public` (lewat [AppUserRegistry])
+/// atau profil yang sedang masuk ([AppUser.fromProfile]).
 class AppUser {
   const AppUser({
     required this.id,
@@ -47,8 +45,8 @@ class AppUser {
   String get initials => AvatarStyle.initialsOf(username);
 }
 
-/// Pencarian pengguna yang dipasang sumber data (repo palsu: DummyDirectory,
-/// backend: cache `profiles_public`). Dipasang sekali saat data dimuat.
+/// Pencarian pengguna yang dipasang sumber data (cache `profiles_public`).
+/// Dipasang sekali saat data dimuat.
 abstract final class AppUserRegistry {
   static AppUser? Function(String id)? _byId;
   static AppUser? Function(String username)? _byUsername;

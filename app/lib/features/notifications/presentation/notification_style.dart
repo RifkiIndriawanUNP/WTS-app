@@ -1,3 +1,4 @@
+import 'package:wts/core/theme/dark_palette.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -21,7 +22,7 @@ class NotifSvg extends StatelessWidget {
       width: size,
       height: size,
       colorFilter:
-          color == null ? null : ColorFilter.mode(color!, BlendMode.srcIn),
+          color == null ? null : ColorFilter.mode(color!.textTone, BlendMode.srcIn),
       placeholderBuilder: (_) => SizedBox(width: size, height: size),
     );
   }
@@ -82,7 +83,7 @@ class NotifIconTile extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: tone.bg,
+        color: tone.bg.surfaceTone,
         borderRadius: BorderRadius.circular(radius),
       ),
       child: NotifSvg(svg, size: iconSize),

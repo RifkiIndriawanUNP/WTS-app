@@ -105,7 +105,11 @@ class _RecoveryScreenState extends ConsumerState<RecoveryScreen> {
                     child: AuthBackButton(onPressed: _cancel),
                   ),
                   const SizedBox(height: 32),
-                  Image.asset('assets/images/logo_wts.png', width: 140),
+                  AuthMascot(
+                    _changing
+                        ? 'assets/images/mascot_sandi_baru.webp'
+                        : 'assets/images/mascot_sandi_sukses.webp',
+                  ),
                   const SizedBox(height: 32),
                   Text(
                     _changing ? 'Buat kata sandi baru' : 'Email terverifikasi',

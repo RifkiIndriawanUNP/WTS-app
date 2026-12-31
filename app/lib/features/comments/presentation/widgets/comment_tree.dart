@@ -1,10 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/features/timeline/presentation/widgets/post_card.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../core/theme/home_ui.dart';
 import '../../../../core/utils/format.dart';
 import '../../../../shared/widgets/linkified_text.dart';
 import '../../domain/comment.dart';
 import '../../../../shared/widgets/app_icons.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 const Color _railColor = Color(0xFFC3CCE0);
 const double _railWidth = 1.5;
@@ -244,7 +248,7 @@ class _BranchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = _railColor
+      ..color = _railColor.lineTone
       ..strokeWidth = _railWidth
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
@@ -298,21 +302,25 @@ class _ShowReplies extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(width: 20, height: _railWidth, color: _railColor),
+            Container(
+              width: 20,
+              height: _railWidth,
+              color: _railColor.surfaceTone,
+            ),
             const SizedBox(width: 8),
             Text(
               'Lihat $count balasan',
               style: HomeText.s(
                 13,
                 weight: FontWeight.w600,
-                color: HomeColors.blue,
+                color: HomeColors.blue.textTone,
               ),
             ),
             const SizedBox(width: 2),
-            const WIcon(
+            WIcon(
               Icons.expand_more_rounded,
               size: 18,
-              color: HomeColors.blue,
+              color: HomeColors.blue.textTone,
             ),
           ],
         ),
@@ -361,13 +369,13 @@ class _FoldedRow extends StatelessWidget {
                 '${c.authorLabel} · $info',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: HomeText.s(13, color: HomeColors.muted),
+                style: HomeText.s(13, color: HomeColors.muted.textTone),
               ),
             ),
-            const WIcon(
+            WIcon(
               Icons.unfold_more_rounded,
               size: 18,
-              color: HomeColors.muted,
+              color: HomeColors.muted.textTone,
             ),
             const SizedBox(width: 4),
           ],
@@ -446,26 +454,26 @@ class _CommentRowState extends State<_CommentRow> {
     void openProfile() => tree!.onAuthorTap!(c);
 
     final content = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: canOpenProfile ? openProfile : null,
-            child: HomeAvatar.soft(
-              initials: c.authorInitials,
-              imagePath: c.isAnonymousOp ? null : c.authorAvatar,
-              username: c.isAnonymousOp ? null : c.authorUsername,
-              size: widget.avatarSize,
-            ),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          onTap: canOpenProfile ? openProfile : null,
+          child: HomeAvatar.soft(
+            initials: c.authorInitials,
+            imagePath: c.isAnonymousOp ? null : c.authorAvatar,
+            username: c.isAnonymousOp ? null : c.authorUsername,
+            size: widget.avatarSize,
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onTap: tree == null ? null : widget.onToggleFold,
-                  child: Row(
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: tree == null ? null : widget.onToggleFold,
+                child: Row(
                   children: [
                     Expanded(
                       child: Wrap(
@@ -485,7 +493,10 @@ class _CommentRowState extends State<_CommentRow> {
                               Fmt.ago(c.createdAt, now: now),
                               if (c.isEdited) 'Diedit',
                             ].join(' · '),
-                            style: HomeText.s(12, color: HomeColors.muted),
+                            style: HomeText.s(
+                              12,
+                              color: HomeColors.muted.textTone,
+                            ),
                           ),
                         ],
                       ),
@@ -495,92 +506,88 @@ class _CommentRowState extends State<_CommentRow> {
                         key: _dotsKey,
                         onTap: _openMenu,
                         radius: 20,
-                        child: const Padding(
+                        child: Padding(
                           padding: EdgeInsets.fromLTRB(8, 0, 2, 4),
                           child: WIcon(
                             Icons.more_horiz_rounded,
                             size: 22,
-                            color: HomeColors.ink,
+                            color: HomeColors.ink.textTone,
                           ),
                         ),
                       ),
                   ],
-                  ),
                 ),
-                const SizedBox(height: 2),
-                if (c.isDeleted)
-                  Text(
-                    '[komentar dihapus]',
-                    style: HomeText.s(
-                      14,
-                      color: HomeColors.muted,
-                    ).copyWith(fontStyle: FontStyle.italic),
-                  )
-                else ...[
-                  if (c.replyToLabel != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        'Membalas ${c.replyToLabel}',
-                        style: HomeText.s(
-                          12.5,
-                          weight: FontWeight.w600,
-                          color: HomeColors.blue,
-                        ),
+              ),
+              const SizedBox(height: 2),
+              if (c.isDeleted)
+                Text(
+                  '[komentar dihapus]',
+                  style: HomeText.s(
+                    14,
+                    color: HomeColors.muted.textTone,
+                  ).copyWith(fontStyle: FontStyle.italic),
+                )
+              else ...[
+                if (c.replyToLabel != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      'Membalas ${c.replyToLabel}',
+                      style: HomeText.s(
+                        12.5,
+                        weight: FontWeight.w600,
+                        color: HomeColors.blue.textTone,
                       ),
                     ),
-                  LinkifiedText(
-                    c.body ?? '',
-                    style: HomeText.s(14, height: 1.4),
                   ),
-                ],
-                if (!c.isDeleted)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Row(
-                      children: [
-                        _MiniVote(comment: c, onVote: tree?.onVote),
-                        const SizedBox(width: 12),
-                        if (c.canReply &&
-                            (tree?.onReply != null || !interactive))
-                          InkWell(
-                            onTap: tree?.onReply == null
-                                ? null
-                                : () => tree!.onReply!(c),
-                            borderRadius: BorderRadius.circular(8),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 6,
-                                horizontal: 2,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const WIcon(
-                                    Icons.reply_rounded,
-                                    size: 18,
-                                    color: Color(0xFF475569),
+                LinkifiedText(c.body ?? '', style: HomeText.s(14, height: 1.4)),
+              ],
+              if (!c.isDeleted)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(
+                    children: [
+                      _MiniVote(comment: c, onVote: tree?.onVote),
+                      const SizedBox(width: 12),
+                      if (c.canReply && (tree?.onReply != null || !interactive))
+                        InkWell(
+                          onTap: tree?.onReply == null
+                              ? null
+                              : () => tree!.onReply!(c),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 6,
+                              horizontal: 2,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                WIcon(
+                                  Icons.reply_rounded,
+                                  size: 18,
+                                  color: Color(0xFF475569).textTone,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Balas',
+                                  style: HomeText.s(
+                                    13,
+                                    weight: FontWeight.w500,
+                                    color: Color(0xFF475569).textTone,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Balas',
-                                    style: HomeText.s(
-                                      13,
-                                      weight: FontWeight.w500,
-                                      color: const Color(0xFF475569),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
-        ],
+        ),
+      ],
     );
 
     return GestureDetector(
@@ -601,10 +608,10 @@ class _CommentRowState extends State<_CommentRow> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: widget.onRailTap,
-                    child: const Center(
+                    child: Center(
                       child: SizedBox(
                         width: _railWidth,
-                        child: ColoredBox(color: _railColor),
+                        child: ColoredBox(color: _railColor.surfaceTone),
                       ),
                     ),
                   ),
@@ -622,14 +629,19 @@ class _OpBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: HomeColors.blue.withValues(alpha: 0.14),
+        color: HomeColors.blue,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         'OP',
-        style: HomeText.s(11, weight: FontWeight.w800, color: HomeColors.blue),
+        style: HomeText.s(
+          10.5,
+          weight: FontWeight.w600,
+          color: Colors.white,
+          height: 1.15,
+        ),
       ),
     );
   }
@@ -642,131 +654,10 @@ class _MiniVote extends StatelessWidget {
   final void Function(Comment comment, int direction)? onVote;
 
   @override
-  Widget build(BuildContext context) {
-    final up = comment.myVote == 1;
-    final down = comment.myVote == -1;
-    final color = up
-        ? HomeColors.blue
-        : (down ? HomeColors.danger : HomeColors.ink);
-
-    Widget arrow(
-      bool pointsUp,
-      bool active,
-      Color activeColor,
-      String tip,
-      int dir,
-    ) {
-      return Semantics(
-        button: true,
-        label: tip,
-        child: InkResponse(
-          radius: 18,
-          onTap: onVote == null ? null : () => onVote!(comment, dir),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: _VoteArrow(
-              up: pointsUp,
-              filled: active,
-              size: 17,
-              color: active ? activeColor : const Color(0xFF475569),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        arrow(
-          true,
-          up,
-          HomeColors.blue,
-          'Upvote komentar',
-          1,
-        ),
-        Text(
-          Fmt.count(comment.score),
-          style: HomeText.s(13, weight: FontWeight.w700, color: color),
-        ),
-        arrow(
-          false,
-          down,
-          HomeColors.danger,
-          'Downvote komentar',
-          -1,
-        ),
-      ],
-    );
-  }
-}
-
-/// Panah vote: kerangka saat belum dipilih, terisi penuh saat aktif.
-/// (Ikon Material tidak punya varian "fill" untuk panah, jadi digambar manual.)
-class _VoteArrow extends StatelessWidget {
-  const _VoteArrow({
-    required this.up,
-    required this.filled,
-    required this.size,
-    required this.color,
-  });
-
-  final bool up;
-  final bool filled;
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _VoteArrowPainter(up: up, filled: filled, color: color),
-    );
-  }
-}
-
-class _VoteArrowPainter extends CustomPainter {
-  _VoteArrowPainter({
-    required this.up,
-    required this.filled,
-    required this.color,
-  });
-
-  final bool up;
-  final bool filled;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const pts = <Offset>[
-      Offset(0.50, 0.06),
-      Offset(0.94, 0.52),
-      Offset(0.66, 0.52),
-      Offset(0.66, 0.94),
-      Offset(0.34, 0.94),
-      Offset(0.34, 0.52),
-      Offset(0.06, 0.52),
-    ];
-    final path = Path();
-    for (var i = 0; i < pts.length; i++) {
-      final dy = up ? pts[i].dy : 1 - pts[i].dy;
-      final o = Offset(pts[i].dx * size.width, dy * size.height);
-      i == 0 ? path.moveTo(o.dx, o.dy) : path.lineTo(o.dx, o.dy);
-    }
-    path.close();
-
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeJoin = StrokeJoin.round;
-    if (filled) {
-      canvas.drawPath(path, Paint()..color = color);
-    }
-    canvas.drawPath(path, stroke);
-  }
-
-  @override
-  bool shouldRepaint(_VoteArrowPainter old) =>
-      old.up != up || old.filled != filled || old.color != color;
+  Widget build(BuildContext context) => VotePill(
+    score: comment.score,
+    myVote: comment.myVote,
+    onVote: onVote == null ? null : (d) => onVote!(comment, d),
+    decorated: false,
+  );
 }

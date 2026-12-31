@@ -1,13 +1,20 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/avatar_style.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
 import '../../../../shared/widgets/user_avatar.dart';
+import '../../../../shared/widgets/wts_dialog.dart';
 import '../../data/block_repository.dart';
 import '../providers/profile_providers.dart';
 
-/// "Akun yang diblokir": daftar akun yang kublokir, dengan tombol Buka blokir.
+import 'package:wts/shared/widgets/common_widgets.dart' show EmptyMascots;
+import 'package:wts/core/l10n/tr_text.dart';
+
+/// Pengguna diblokir: daftar akun yang kamu blokir (dari server), bisa dibuka
+/// blokirnya.
 class BlockedUsersScreen extends ConsumerStatefulWidget {
   const BlockedUsersScreen({super.key});
 
@@ -18,50 +25,42 @@ class BlockedUsersScreen extends ConsumerStatefulWidget {
 class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
   final Set<String> _busy = {};
 
+  void _snack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(glassSnackBar(message));
+  }
+
   Future<void> _unblock(BlockedUser user) async {
-    final ok = await showDialog<bool>(
+    final ok = await showGlassDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Buka blokir @${user.username}?'),
-        content: const Text(
-          'Kalian bisa saling melihat postingan dan chat lagi.',
-        ),
+      builder: (ctx) => WtsDialog(
+        icon: Icons.lock_open_rounded,
+        title: 'Buka blokir @${user.username}?',
+        message: 'Kalian bisa saling melihat postingan dan chat lagi.',
         actions: [
-          TextButton(
+          WtsDialogButton(
+            label: 'Batal',
+            style: WtsDialogButtonStyle.outlinePrimary,
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
           ),
-          FilledButton(
+          WtsDialogButton(
+            label: 'Buka blokir',
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Buka blokir'),
           ),
         ],
       ),
     );
-    if (ok != true || !mounted) {
-      return;
-    }
+    if (ok != true || !mounted) return;
     setState(() => _busy.add(user.username));
     try {
       await ref.read(blockRepositoryProvider).unblock(user.username);
       ref.invalidate(blockedUsersProvider);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(content: Text('Blokir @${user.username} dibuka')),
-          );
-      }
+      if (mounted) _snack('Blokir @${user.username} dibuka');
     } on BlockException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(e.message)));
-      }
+      if (mounted) _snack(e.message);
     } finally {
-      if (mounted) {
-        setState(() => _busy.remove(user.username));
-      }
+      if (mounted) setState(() => _busy.remove(user.username));
     }
   }
 
@@ -69,92 +68,82 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(blockedUsersProvider);
     return ProfileScaffold(
-      title: 'Akun yang diblokir',
+      title: 'Pengguna diblokir',
+      backgroundColor: Colors.white.surfaceTone,
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  e is BlockException ? e.message : 'Gagal memuat daftar.',
-                  textAlign: TextAlign.center,
-                  style: pjs(14.5, color: PC.muted),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () => ref.invalidate(blockedUsersProvider),
-                  child: const Text('Coba lagi'),
-                ),
-              ],
+        error: (e, _) => ListView(
+          children: [
+            ProfileNotice(
+              icon: Icons.wifi_off_rounded,
+              title: 'Gagal memuat daftar',
+              message: 'Periksa koneksimu, lalu coba lagi.',
+              actionLabel: 'Coba lagi',
+              onAction: () => ref.invalidate(blockedUsersProvider),
             ),
-          ),
+          ],
         ),
-        data: (items) {
-          if (items.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Text(
-                  'Kamu belum memblokir siapa pun.\n'
-                  'Blokir akun dari tombol di profilnya.',
-                  textAlign: TextAlign.center,
-                  style: pjs(14.5, color: PC.muted, height: 1.45),
-                ),
-              ),
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
-                child: Text(
-                  'Akun yang kamu blokir tidak bisa melihat atau menghubungimu, '
-                  'dan sebaliknya.',
-                  style: pjs(14.5, color: PC.muted, height: 1.45),
-                ),
-              ),
-              PCard(
-                radius: 24,
+        data: (blocked) => blocked.isEmpty
+            ? ListView(
+                children: const [
+                  ProfileNotice(
+                    icon: Icons.block_rounded,
+                    mascot: EmptyMascots.noBlocked,
+                    title: 'Belum ada pengguna diblokir',
+                    message:
+                        'Akun yang kamu blokir tidak bisa mengirim chat dan '
+                        'komentarnya tidak tampil di postinganmu.',
+                  ),
+                ],
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
-                  for (final u in items)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                      child: Row(
-                        children: [
-                          UserAvatar(
-                            initials: AvatarStyle.initialsOf(u.username),
-                            imagePath: u.avatarPath,
-                            size: 44,
-                            glass: false,
-                            color: AvatarStyle.colorFor(u.username),
+                  PCard(
+                    radius: 28,
+                    borderColor: Color(0xFFDDE3F3).lineTone,
+                    children: [
+                      for (final u in blocked)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              '@${u.username}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: pjs(15, w: FontWeight.w700),
-                            ),
+                          child: Row(
+                            children: [
+                              UserAvatar(
+                                initials: AvatarStyle.initialsOf(u.username),
+                                imagePath: u.avatarPath,
+                                size: 40,
+                                color: AvatarStyle.colorFor(u.username),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  '@${u.username}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: pjs(15.5, w: FontWeight.w700),
+                                ),
+                              ),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: PC.primary.textTone,
+                                  side: BorderSide(color: PC.primary.lineTone),
+                                  shape: const StadiumBorder(),
+                                ),
+                                onPressed: _busy.contains(u.username)
+                                    ? null
+                                    : () => _unblock(u),
+                                child: const Text('Buka blokir'),
+                              ),
+                            ],
                           ),
-                          OutlinedButton(
-                            onPressed: _busy.contains(u.username)
-                                ? null
-                                : () => _unblock(u),
-                            child: const Text('Buka blokir'),
-                          ),
-                        ],
-                      ),
-                    ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          );
-        },
       ),
     );
   }

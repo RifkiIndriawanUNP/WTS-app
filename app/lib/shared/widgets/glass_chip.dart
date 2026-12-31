@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../core/theme/app_colors.dart';
 import 'glass_container.dart';
 import 'app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Chip kaca yang bisa dipilih (angkatan, tag, filter).
 class GlassChip extends StatelessWidget {
@@ -52,7 +54,7 @@ class GlassChip extends StatelessWidget {
                   Text(
                     label,
                     style: theme.textTheme.labelLarge?.copyWith(
-                      color: fg,
+                      color: fg.textTone,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

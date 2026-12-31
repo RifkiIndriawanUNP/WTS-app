@@ -1,4 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/router/tab_reselect.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/features/timeline/presentation/widgets/post_share.dart';
+import 'package:wts/features/timeline/presentation/widgets/post_image_gallery.dart';
+import 'package:wts/shared/widgets/hold_menu.dart';
+import 'package:wts/shared/widgets/motion.dart';
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:wts/shared/widgets/wts_header.dart';
+import 'package:wts/shared/widgets/wts_fab.dart';
+import 'package:wts/shared/widgets/wts_logo.dart';
+import 'package:wts/shared/widgets/liquid_glass.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/home_ui.dart';
@@ -6,6 +17,7 @@ import '../../data/post_repository.dart';
 import '../../domain/post.dart';
 import '../providers/feed_providers.dart';
 import '../providers/home_shortcut_providers.dart';
+import '../widgets/feed_product_card.dart';
 import '../widgets/feed_states.dart';
 import '../widgets/image_viewer.dart';
 import '../widgets/post_actions.dart';
@@ -19,9 +31,15 @@ import 'post_detail_screen.dart';
 import 'post_form_screen.dart';
 import 'post_search_screen.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../market/domain/product.dart';
+import '../../../market/presentation/market_providers.dart';
 import '../../../../core/router/nav_collapse.dart';
 import '../../../../shared/widgets/soft_ui.dart';
 import '../../../../shared/widgets/top_dock.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
+import 'package:wts/core/services/upload_queue.dart';
 
 /// Tab Home (WTS Share): linimasa komunitas. Dipasang A sebagai tab pertama.
 class HomeTab extends ConsumerStatefulWidget {
@@ -48,15 +66,16 @@ class HomeTab extends ConsumerStatefulWidget {
   ConsumerState<HomeTab> createState() => _HomeTabState();
 }
 
-/// Ukuran tombol buat postingan.
-const double _fabSize = 52;
-
 /// Gulir (px) setelah itu header menghilang & tombol cari/filter menjadi
 /// kapsul vertikal.
 const double _collapseAt = 110;
 
 class _HomeTabState extends ConsumerState<HomeTab> {
+  /// true setelah linimasa selesai dimuat pertama kali.
+  bool _booted = false;
+
   final ScrollController _scroll = ScrollController();
+  final GlobalKey<RefreshIndicatorState> _refreshKey = GlobalKey();
   bool _collapsed = false;
 
   // Dock tombol top bar (gaya Market): Cari + Filter terbang ke tepi kanan
@@ -64,6 +83,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   final _dockAnchors = [DockAnchor(0), DockAnchor(1)];
   final GlobalKey _stackKey = GlobalKey();
   int _dockMask = 0;
+  final DockElastic _dockElastic = DockElastic();
   double _dockTrigger = double.infinity;
 
   @override
@@ -74,6 +94,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
 
   @override
   void dispose() {
+    _dockElastic.dispose();
     _scroll.dispose();
     for (final a in _dockAnchors) {
       a.active.dispose();
@@ -95,7 +116,12 @@ class _HomeTabState extends ConsumerState<HomeTab> {
       final box = a.key.currentContext?.findRenderObject();
       if (box is RenderBox && box.attached && box.hasSize) {
         final g = box.localToGlobal(Offset.zero, ancestor: stack);
-        a.rect = Rect.fromLTWH(g.dx, g.dy + off, box.size.width, box.size.height);
+        a.rect = Rect.fromLTWH(
+          g.dx,
+          g.dy + off,
+          box.size.width,
+          box.size.height,
+        );
       }
     }
     final r = _dockAnchors.first.rect;
@@ -154,6 +180,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
         icon: icon,
         onTap: onTap,
         showDot: dot,
+        elastic: _dockElastic,
       );
     }
 
@@ -161,7 +188,11 @@ class _HomeTabState extends ConsumerState<HomeTab> {
       Positioned(
         right: kDockRight,
         top: dockTop,
-        child: DockCapsule(count: dockPopcount(_dockMask), slots: 2),
+        child: DockCapsule(
+          count: dockPopcount(_dockMask),
+          slots: 2,
+          elastic: _dockElastic,
+        ),
       ),
       btn(0, FeatureIcons.search, _openSearch),
       btn(1, FeatureIcons.filter, _openFilter, dot: filterActive),
@@ -178,10 +209,18 @@ class _HomeTabState extends ConsumerState<HomeTab> {
     }
   }
 
+  /// Ikon Home diketuk lagi: naik ke paling atas, lalu muat ulang.
+  Future<void> _onReselect() async {
+    await scrollToTop(_scroll);
+    if (mounted) {
+      await _refreshKey.currentState?.show();
+    }
+  }
+
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(glassSnackBar(message));
   }
 
   Future<void> _vote(Post post, int direction) async {
@@ -208,19 +247,60 @@ class _HomeTabState extends ConsumerState<HomeTab> {
 
   Future<void> _menu(Post post) => showPostActions(context, ref, post);
 
+  Future<void> _holdImage(Post post, int i, Rect rect, double aspect) async {
+    final action = await showHoldMenu<String>(
+      context,
+      target: rect,
+      aspect: aspect,
+      placement: HoldPlacement.center,
+      preview: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: PostImageView(image: post.images[i]),
+      ),
+      actions: [
+        const HoldAction('view', Icons.fullscreen_rounded, 'Lihat gambar'),
+        const HoldAction('share', Icons.ios_share_rounded, 'Bagikan'),
+        const HoldAction('copy', Icons.link_rounded, 'Salin tautan'),
+        HoldAction(
+          'save',
+          post.isSaved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+          post.isSaved ? 'Batal simpan' : 'Simpan postingan',
+        ),
+        const HoldAction('more', Icons.more_horiz_rounded, 'Opsi lainnya'),
+      ],
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'view':
+        showImageViewer(
+          context,
+          images: post.images,
+          initialIndex: i,
+          post: post,
+        );
+      case 'share':
+        await showShareSheet(context, post);
+      case 'copy':
+        await sharePost(context, post);
+      case 'save':
+        _save(post);
+      case 'more':
+        await _menu(post);
+    }
+  }
+
   Future<void> _compose() async {
     final custom = widget.onCompose;
     if (custom != null) {
       custom();
       return;
     }
-    final created = await Navigator.of(
-      context,
-    ).push<Post>(MaterialPageRoute(builder: (_) => const PostFormScreen()));
-    if (created != null && mounted) {
-      _snack('Postingan terbit');
-      _toTop();
+    if (ref.read(uploadQueueProvider).post) {
+      _snack('Postingan sebelumnya masih diunggah. Tunggu sebentar.');
+      return;
     }
+    await Navigator.of(context)
+        .push<Post>(MaterialPageRoute(builder: (_) => const PostFormScreen()));
   }
 
   Future<void> _openFilter() async {
@@ -253,9 +333,7 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   }
 
   void _openSearch() {
-    Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const PostSearchScreen()));
+    Navigator.of(context).push<void>(riseRoute(const PostSearchScreen()));
   }
 
   void _open(Post post) {
@@ -263,11 +341,9 @@ class _HomeTabState extends ConsumerState<HomeTab> {
     if (cb != null) {
       cb(post);
     } else {
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => PostDetailScreen(postId: post.id, initial: post),
-        ),
-      );
+      Navigator.of(
+        context,
+      ).push<void>(riseRoute(PostDetailScreen(postId: post.id, initial: post)));
     }
   }
 
@@ -281,7 +357,6 @@ class _HomeTabState extends ConsumerState<HomeTab> {
       filter: feed.filter,
     ).activeCount;
 
-    // Memilih kategori dari tempat lain (ketuk tag) -> gulir ke atas.
     ref.listen<int?>(feedControllerProvider.select((s) => s.tagId), (
       prev,
       next,
@@ -291,13 +366,22 @@ class _HomeTabState extends ConsumerState<HomeTab> {
       }
     });
 
+    if (feed.status != FeedStatus.loading) _booted = true;
+    final booting =
+        ref.watch(timelineTagsProvider).isLoading ||
+        (!_booted && feed.status == FeedStatus.loading);
+
     final List<Widget> body;
     switch (feed.status) {
       case FeedStatus.loading:
         body = [
           SliverList.separated(
             itemCount: 3,
-            separatorBuilder: (_, _) => const SizedBox(height: 4),
+            separatorBuilder: (_, _) => Divider(
+              height: 1,
+              thickness: 1,
+              color: Color(0xFFE5E9F0).lineTone,
+            ),
             itemBuilder: (_, _) => const PostCardSkeleton(),
           ),
         ];
@@ -321,12 +405,37 @@ class _HomeTabState extends ConsumerState<HomeTab> {
             ),
           ];
         } else {
+          final products = (feed.tagId == null && !feed.filter.isActive)
+              ? (ref.watch(homeFeedProductsProvider).value ?? const <Product>[])
+                    .where((p) => p.status == ProductStatus.available)
+                    .take(4)
+                    .toList()
+              : const <Product>[];
+          final entries = <Object>[];
+          var pi = 0;
+          for (var n = 0; n < feed.items.length; n++) {
+            entries.add(feed.items[n]);
+            if ((n + 1) % 3 == 0 && pi < products.length) {
+              entries.add(products[pi++]);
+            }
+          }
           body = [
             SliverList.separated(
-              itemCount: feed.items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 4),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => Divider(
+                height: 1,
+                thickness: 1,
+                color: Color(0xFFE5E9F0).lineTone,
+              ),
               itemBuilder: (context, i) {
-                final post = feed.items[i];
+                final entry = entries[i];
+                if (entry is Product) {
+                  return FeedProductCard(
+                    key: ValueKey('fp_${entry.id}'),
+                    product: entry,
+                  );
+                }
+                final post = entry as Post;
                 return PostCard(
                   key: ValueKey(post.id),
                   post: post,
@@ -339,6 +448,9 @@ class _HomeTabState extends ConsumerState<HomeTab> {
                   onVote: (dir) => _vote(post, dir),
                   onSave: () => _save(post),
                   onMenu: () => _menu(post),
+                  compactActions: true,
+                  onImageLongPress: (i, rect, aspect) =>
+                      _holdImage(post, i, rect, aspect),
                   onImageTap: (i) => showImageViewer(
                     context,
                     images: post.images,
@@ -355,67 +467,56 @@ class _HomeTabState extends ConsumerState<HomeTab> {
         }
     }
 
+    ref.listen(tabReselectProvider, (_, next) {
+      if (next.tab == 0) _onReselect();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureDock());
     return ColoredBox(
-      color: HomeColors.band,
+      color: Colors.white.surfaceTone,
       child: Stack(
         key: _stackKey,
         children: [
-          // Semburat pastel di bagian atas, memudar ke warna latar.
-          const Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 300,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFFDDE4FA),
-                    Color(0xFFEAE9F7),
-                    HomeColors.band,
-                  ],
-                ),
-              ),
-            ),
-          ),
           RefreshIndicator(
+            key: _refreshKey,
             onRefresh: controller.refresh,
             child: CustomScrollView(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
-                SliverToBoxAdapter(
-                  child: _Header(
-                    onSearch: _openSearch,
-                    onFilter: _openFilter,
-                    activeFilters: activeCount,
-                    anchors: _dockAnchors,
+                if (booting) const SliverToBoxAdapter(child: _TopSkeleton()),
+                if (!booting)
+                  SliverToBoxAdapter(
+                    child: _Header(
+                      onSearch: _openSearch,
+                      onFilter: _openFilter,
+                      activeFilters: activeCount,
+                      anchors: _dockAnchors,
+                      docked: _dockMask != 0,
+                    ),
                   ),
-                ),
-                SliverToBoxAdapter(child: _TagRow(onMore: _editShortcuts)),
+                if (!booting)
+                  SliverToBoxAdapter(child: _TagRow(onMore: _editShortcuts)),
                 ...body,
-                SliverToBoxAdapter(child: SizedBox(height: navFabSpace(context))),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: navFabSpace(context)),
+                ),
               ],
             ),
           ),
-          // Dock vertikal di tepi kanan (tombol header yang berpindah).
           ..._dockLayer(activeCount > 0),
           Consumer(
             builder: (context, ref, _) {
               final navCollapsed = ref.watch(navCollapsedProvider);
-              return AnimatedPositioned(
-                duration: const Duration(milliseconds: 380),
-                curve: Curves.easeInOutCubic,
-                right: 16,
-                bottom: navFabBottom(
-                  context,
-                  collapsed: navCollapsed,
-                  fabSize: _fabSize,
-                ),
-                child: _ComposeFab(onTap: _compose),
+              // Postingan baru terkirim: gulir ke atas agar terlihat.
+              ref.listen(uploadQueueProvider.select((u) => u.postsSent), (_, _) {
+                _toTop();
+              });
+              return WtsFab(
+                icon: FeatureIcons.plus,
+                label: 'Buat postingan',
+                loading: ref.watch(uploadQueueProvider.select((u) => u.post)),
+                collapsed: navCollapsed,
+                onTap: _compose,
               );
             },
           ),
@@ -425,29 +526,36 @@ class _HomeTabState extends ConsumerState<HomeTab> {
   }
 }
 
-class _ComposeFab extends StatelessWidget {
-  const _ComposeFab({required this.onTap});
-
-  final VoidCallback onTap;
+class _TopSkeleton extends StatelessWidget {
+  const _TopSkeleton();
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Buat postingan',
-      child: Material(
-        color: HomeColors.blue,
-        shape: const CircleBorder(),
-        elevation: 8,
-        shadowColor: HomeColors.blue.withValues(alpha: 0.5),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: const SizedBox(
-            width: _fabSize,
-            height: _fabSize,
-            child: WIcon(Icons.add_rounded, size: 28, color: Colors.white),
-          ),
+    return const Skeleton(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                SkeletonBox(width: 40, height: 40),
+                SizedBox(width: 10),
+                SkeletonBox(width: 150, height: 20),
+                Spacer(),
+                SkeletonBox(width: 100, height: 44, radius: 22),
+              ],
+            ),
+            SizedBox(height: 16),
+            Row(
+              children: [
+                SkeletonBox(width: 78, height: 36, radius: 18),
+                SizedBox(width: 8),
+                SkeletonBox(width: 110, height: 36, radius: 18),
+                SizedBox(width: 8),
+                SkeletonBox(width: 100, height: 36, radius: 18),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -460,8 +568,10 @@ class _Header extends StatelessWidget {
     required this.onFilter,
     required this.activeFilters,
     required this.anchors,
+    required this.docked,
   });
 
+  final bool docked;
   final VoidCallback onSearch;
   final VoidCallback onFilter;
   final int activeFilters;
@@ -470,83 +580,100 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      child: Row(
-        children: [
-          Image.asset(
-            HomeAssets.logo,
-            width: 40,
-            height: 40,
-            errorBuilder: (c, e, s) => const WIcon(
-              Icons.shopping_bag_rounded,
-              size: 36,
-              color: HomeColors.blue,
+      padding: kWtsHeaderPadding,
+      child: SizedBox(
+        height: kWtsHeaderHeight,
+        child: Row(
+          children: [
+            const WtsLogo(
+              mark: true,
+              width: kWtsLogoSize,
+              height: kWtsLogoSize,
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Want to Share',
-              style: HomeText.s(18, weight: FontWeight.w700),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Want to Share',
+                style: wtsTitleStyle(HomeColors.ink),
+              ),
             ),
-          ),
-          DockAnchorBox(
-            anchor: anchors[0],
-            child: RoundIconButton(
-              icon: FeatureIcons.search,
-              size: 44,
-              onTap: onSearch,
-              tooltip: 'Cari',
-            ),
-          ),
-          const SizedBox(width: 12),
-          DockAnchorBox(
-            anchor: anchors[1],
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                RoundIconButton(
-                  icon: FeatureIcons.filter,
-                  size: 44,
-                  onTap: onFilter,
-                  tooltip: 'Filter',
-                ),
-                if (activeFilters > 0)
-                  Positioned(
-                    right: -2,
-                    top: -2,
-                    child: IgnorePointer(
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        alignment: Alignment.center,
-                        decoration: const BoxDecoration(
-                          color: HomeColors.blue,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Text(
-                          '$activeFilters',
-                          key: const ValueKey('filter_badge'),
-                          style: HomeText.s(
-                            11,
-                            weight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
+            LiquidGlass(
+              visible: !docked,
+              clipContent: false,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DockAnchorBox(
+                    anchor: anchors[0],
+                    child: Morph(
+                      tag: 'home-search',
+                      icon: Icons.search,
+                      child: RoundIconButton(
+                        icon: FeatureIcons.search,
+                        size: 46,
+                        shadow: false,
+                        background: Colors.transparent,
+                        onTap: onSearch,
+                        tooltip: 'Cari',
                       ),
                     ),
                   ),
-              ],
+                  DockAnchorBox(
+                    anchor: anchors[1],
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Morph(
+                          tag: 'home-filter',
+                          icon: Icons.filter_alt_outlined,
+                          child: RoundIconButton(
+                            icon: FeatureIcons.filter,
+                            size: 46,
+                            shadow: false,
+                            background: Colors.transparent,
+                            onTap: onFilter,
+                            tooltip: 'Filter',
+                          ),
+                        ),
+                        if (activeFilters > 0)
+                          Positioned(
+                            right: 2,
+                            top: 2,
+                            child: IgnorePointer(
+                              child: Container(
+                                width: 18,
+                                height: 18,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: HomeColors.blue.surfaceTone,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Text(
+                                  '$activeFilters',
+                                  key: const ValueKey('filter_badge'),
+                                  style: HomeText.s(
+                                    10,
+                                    weight: FontWeight.w800,
+                                    color: Colors.white.textTone,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Baris kategori pintasan: Semua, kategori pilihan (bawaan WTB, Kuesioner,
-/// Informasi), lalu tombol "+" untuk menambah/melepas pintasan.
 class _TagRow extends ConsumerWidget {
   const _TagRow({required this.onMore});
 
@@ -565,13 +692,12 @@ class _TagRow extends ConsumerWidget {
         for (final t in allTags)
           if (t.slug == slug) t,
     ];
-    // Kategori yang sedang dipilih tetapi bukan pintasan tetap ditampilkan.
     final extra = selected == null || shortcuts.any((t) => t.id == selected)
         ? null
         : allTags.where((t) => t.id == selected).firstOrNull;
 
-return SizedBox(
-      height: 62,
+    return SizedBox(
+      height: 58,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
@@ -582,14 +708,14 @@ return SizedBox(
             onTap: () => controller.selectTag(null),
           ),
           for (final t in [...shortcuts, ?extra]) ...[
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             _TopChip(
               label: t.name,
               selected: selected == t.id,
               onTap: () => controller.selectTag(t.id),
             ),
           ],
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           _TopChip(
             icon: Icons.add_rounded,
             label: '',
@@ -623,29 +749,28 @@ class _TopChip extends StatelessWidget {
       label: icon != null ? 'Atur kategori pintasan' : label,
       child: GestureDetector(
         onTap: onTap,
-        child: Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected
-                ? HomeColors.blueDeep
-                : Colors.white.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(100),
-            border: selected
-                ? null
-                : Border.all(color: const Color(0xFFD9DEEC), width: 1),
-          ),
-          child: icon != null
-              ? WIcon(icon, size: 22, color: HomeColors.ink)
-              : Text(
-                  label,
-                  style: HomeText.s(
-                    14,
-                    weight: selected ? FontWeight.w700 : FontWeight.w600,
-                    color: selected ? Colors.white : HomeColors.ink,
+        child: LiquidGlass(
+          shadow: false,
+          borderRadius: BorderRadius.circular(12),
+          tintColor: selected ? HomeColors.blue : null,
+          tintOpacity: selected ? 0.78 : null,
+          child: Container(
+            height: 34,
+            padding: EdgeInsets.symmetric(horizontal: icon != null ? 12 : 16),
+            alignment: Alignment.center,
+            child: icon != null
+                ? WIcon(icon, size: 14, color: HomeColors.ink.textTone)
+                : Text(
+                    label,
+                    style: HomeText.s(
+                      14,
+                      weight: selected ? FontWeight.w700 : FontWeight.w600,
+                      color: selected
+                          ? Colors.white.textTone
+                          : HomeColors.ink.textTone,
+                    ),
                   ),
-                ),
+          ),
         ),
       ),
     );
@@ -660,14 +785,24 @@ class _Footer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget child;
     if (feed.loadingMore) {
-      child = const SizedBox(
-        width: 22,
-        height: 22,
-        child: CircularProgressIndicator(strokeWidth: 2.4),
+      return Column(
+        children: [
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: const Color(0xFFE5E9F0).lineTone,
+          ),
+          ColoredBox(
+            color: Colors.white.surfaceTone,
+            child: const Skeleton(child: PostCardSkeleton()),
+          ),
+        ],
       );
-    } else if (feed.loadMoreFailed) {
+    }
+
+    Widget child;
+    if (feed.loadMoreFailed) {
       child = TextButton(
         onPressed: onRetry,
         child: const Text('Gagal memuat. Coba lagi'),
@@ -675,7 +810,7 @@ class _Footer extends StatelessWidget {
     } else if (!feed.hasMore) {
       child = Text(
         'Kamu sudah sampai ujung',
-        style: HomeText.s(13, color: HomeColors.muted),
+        style: HomeText.s(13, color: HomeColors.muted.textTone),
       );
     } else {
       child = const SizedBox.shrink();

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -10,6 +10,7 @@ import '../../data/report_repository.dart';
 import '../../domain/moderation_action.dart';
 import '../providers/report_providers.dart';
 import 'report_case_card.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Daftar banding. Moderator hanya membaca; admin bisa menerima/menolak.
 class AppealsView extends ConsumerWidget {
@@ -42,18 +43,14 @@ class AppealsView extends ConsumerWidget {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(
-              content: Text(
-                result.accept ? 'Banding diterima' : 'Banding ditolak',
-              ),
-            ),
+            glassSnackBar(result.accept ? 'Banding diterima' : 'Banding ditolak'),
           );
       }
     } on ReportException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(e.message)));
+          ..showSnackBar(glassSnackBar(e.message));
       }
     }
   }

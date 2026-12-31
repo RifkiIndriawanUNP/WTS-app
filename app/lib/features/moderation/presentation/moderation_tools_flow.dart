@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/widgets/app_ui.dart';
@@ -10,6 +11,9 @@ import '../domain/moderation_action.dart';
 import '../domain/report.dart';
 import 'providers/report_providers.dart';
 import 'widgets/moderation_action_sheet.dart';
+import '../../../shared/widgets/glass_sheet.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Alat moderator/admin dari menu titik tiga. Satu alur untuk postingan dan
 /// komentar: pilih tindakan -> isi alasan -> kirim ke [AdminToolsRepository].
@@ -30,18 +34,11 @@ Future<bool> runContentModeration(
     if (tool == ModTool.reveal) {
       final name = await repo.revealAuthor(target: target, targetId: targetId);
       if (context.mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: const Text('Identitas penulis'),
-            content: Text('@$name\n\nPembukaan identitas ini tercatat di audit.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Tutup'),
-              ),
-            ],
-          ),
+        await showGlassMessage(
+          context,
+          title: 'Identitas penulis',
+          message: '@$name\n\nPembukaan identitas ini tercatat di audit.',
+          buttonLabel: 'Tutup',
         );
       }
       return false;
@@ -110,15 +107,8 @@ Future<ModerationAction?> showModerationChooser(
   required String title,
   required List<ModerationAction> actions,
 }) {
-  return showModalBottomSheet<ModerationAction>(
+  return showGlassSheet<ModerationAction>(
     context: context,
-    useRootNavigator: true,
-    backgroundColor: Colors.white,
-    isScrollControlled: true,
-    useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
     builder: (ctx) => SafeArea(
       top: false,
       child: Padding(
@@ -127,17 +117,7 @@ Future<ModerationAction?> showModerationChooser(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             Text(title, style: pjs(18, w: FontWeight.w800)),
             const SizedBox(height: 10),
             PCard(
@@ -159,13 +139,15 @@ Future<ModerationAction?> showModerationChooser(
                             style: pjs(
                               15,
                               w: FontWeight.w700,
-                              color: a.destructive ? PC.danger : PC.ink,
+                              color: a.destructive
+                                  ? PC.danger.textTone
+                                  : PC.ink.textTone,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             a.description,
-                            style: pjs(12.5, color: PC.muted),
+                            style: pjs(12.5, color: PC.muted.textTone),
                           ),
                         ],
                       ),
@@ -214,15 +196,8 @@ Future<void> showUserModerationTools(
     AccountStatus.active => info.isMuted ? 'Dibisukan' : 'Aktif',
   };
 
-  final choice = await showModalBottomSheet<String>(
+  final choice = await showGlassSheet<String>(
     context: context,
-    useRootNavigator: true,
-    backgroundColor: Colors.white,
-    isScrollControlled: true,
-    useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
     builder: (ctx) => SafeArea(
       top: false,
       child: Padding(
@@ -231,22 +206,12 @@ Future<void> showUserModerationTools(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             Text('@${info.username}', style: pjs(18, w: FontWeight.w800)),
             const SizedBox(height: 4),
             Text(
               'Status: $statusText - ${info.violations} pelanggaran tercatat',
-              style: pjs(13, color: PC.muted),
+              style: pjs(13, color: PC.muted.textTone),
             ),
             const SizedBox(height: 12),
             if (isStaff)
@@ -304,6 +269,7 @@ Future<void> showUserModerationTools(
         ],
       ),
       'sanction' => await showModerationChooser(
+        // ignore: use_build_context_synchronously
         context,
         title: 'Suspend / blokir @$username',
         actions: const [
@@ -349,15 +315,8 @@ Future<bool> showContentModerationTools(
   if (!role.moderator) {
     return false;
   }
-  final choice = await showModalBottomSheet<ModTool?>(
+  final choice = await showGlassSheet<ModTool?>(
     context: context,
-    useRootNavigator: true,
-    backgroundColor: Colors.white,
-    isScrollControlled: true,
-    useSafeArea: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
     builder: (ctx) => SafeArea(
       top: false,
       child: Padding(
@@ -366,22 +325,12 @@ Future<bool> showContentModerationTools(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             Text('Moderasi $contentLabel', style: pjs(18, w: FontWeight.w800)),
             const SizedBox(height: 4),
             Text(
               'Pemilik: @$authorUsername',
-              style: pjs(13, color: PC.muted),
+              style: pjs(13, color: PC.muted.textTone),
             ),
             const SizedBox(height: 12),
             PCard(
@@ -426,7 +375,11 @@ Future<bool> showContentModerationTools(
 }
 
 class _ToolRow extends StatelessWidget {
-  const _ToolRow({required this.label, required this.onTap, this.danger = false});
+  const _ToolRow({
+    required this.label,
+    required this.onTap,
+    this.danger = false,
+  });
 
   final String label;
   final VoidCallback onTap;
@@ -446,7 +399,7 @@ class _ToolRow extends StatelessWidget {
                 style: pjs(
                   15,
                   w: FontWeight.w700,
-                  color: danger ? PC.danger : PC.ink,
+                  color: danger ? PC.danger.textTone : PC.ink.textTone,
                 ),
               ),
             ),

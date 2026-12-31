@@ -1,4 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/router/tab_reselect.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/glass_sort_menu.dart';
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:wts/shared/widgets/motion.dart';
+import 'package:wts/shared/widgets/wts_header.dart';
+import 'package:wts/shared/widgets/wts_fab.dart';
+import 'package:wts/shared/widgets/wts_logo.dart';
+import 'package:wts/shared/widgets/liquid_glass.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,11 +20,11 @@ import 'package:wts/shared/widgets/soft_ui.dart';
 import 'package:wts/features/market/presentation/product_card.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
 import 'package:wts/shared/widgets/top_dock.dart';
+import 'package:wts/core/l10n/tr_text.dart';
+import 'package:wts/core/services/upload_queue.dart';
+import 'package:wts/core/utils/guard.dart';
 
 /// Scroll melewati ambang ini -> navigasi menyusut & header jadi pil melayang.
-
-/// Jarak antara tombol `+` dan kapsul navigasi di bawahnya.
-const double _kFabGap = 12;
 
 enum DockId { favorite, orders, search, filter }
 
@@ -28,10 +37,12 @@ class MarketPage extends ConsumerStatefulWidget {
 
 class _MarketPageState extends ConsumerState<MarketPage> {
   final _scroll = ScrollController();
+  final _refreshKey = GlobalKey<RefreshIndicatorState>();
 
   // --- Dock vertikal (tombol header yang pindah ke tepi saat scroll) ---
   final _anchors = [for (final id in DockId.values) DockAnchor(id.index)];
   int _dockMask = 0;
+  final DockElastic _dockElastic = DockElastic();
   bool _compact = false;
   bool _scrollingDown = true;
   double _lastY = 0;
@@ -57,6 +68,7 @@ class _MarketPageState extends ConsumerState<MarketPage> {
 
   @override
   void dispose() {
+    _dockElastic.dispose();
     _scroll.removeListener(_maybeLoadMore);
     _scroll.removeListener(_onTick);
     _scroll.dispose();
@@ -74,7 +86,12 @@ class _MarketPageState extends ConsumerState<MarketPage> {
       final box = a.key.currentContext?.findRenderObject();
       if (box is RenderBox && box.attached && box.hasSize) {
         final g = box.localToGlobal(Offset.zero);
-        a.rect = Rect.fromLTWH(g.dx, g.dy + off, box.size.width, box.size.height);
+        a.rect = Rect.fromLTWH(
+          g.dx,
+          g.dy + off,
+          box.size.width,
+          box.size.height,
+        );
       }
     }
     final fav = _anchors[DockId.favorite.index].rect;
@@ -102,7 +119,8 @@ class _MarketPageState extends ConsumerState<MarketPage> {
     final searchOut = y > _searchTrigger - (_dockMask & 4 != 0 ? 8 : 0);
 
     if (!searchOut || !_scrollingDown && _acc.abs() > 12) {
-      _compact = false; // scroll ke atas / search kembali terlihat -> 4 / 2 awal
+      _compact =
+          false; // scroll ke atas / search kembali terlihat -> 4 / 2 awal
     } else if (_scrollingDown && y > _searchTrigger + 70) {
       _compact = true; // scroll terus ke bawah -> cukup cari + pesanan
     }
@@ -115,7 +133,7 @@ class _MarketPageState extends ConsumerState<MarketPage> {
     } else if (_compact) {
       mask = (1 << DockId.orders.index) | (1 << DockId.search.index);
     } else {
-      mask = 15; // semua: favorit, pesanan, cari, filter
+      mask = 7; // favorit, pesanan, cari
     }
     if (mask != _dockMask) setState(() => _dockMask = mask);
   }
@@ -127,6 +145,14 @@ class _MarketPageState extends ConsumerState<MarketPage> {
       applyNavScrollDirection(ref, n.direction);
     }
     return false;
+  }
+
+  /// Ikon Market diketuk lagi: naik ke paling atas, lalu muat ulang.
+  Future<void> _onReselect() async {
+    await scrollToTop(_scroll);
+    if (mounted) {
+      await _refreshKey.currentState?.show();
+    }
   }
 
   void _openSearch() => context.push('/market/search');
@@ -146,21 +172,20 @@ class _MarketPageState extends ConsumerState<MarketPage> {
     // tombol `+` ikut naik saat lingkaran diketuk dan kapsul memanjang.
     final collapsed = ref.watch(navCollapsedProvider);
     _topInset = top;
+    ref.listen(tabReselectProvider, (_, next) {
+      if (next.tab == 1) _onReselect();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
 
-    // FAB "+" : di atas kapsul saat penuh, sejajar lingkaran saat menyusut.
-    final fabBottom = collapsed
-        ? navCircleBottom(context)
-        : navBottomGap(context) + kNavHeight + _kFabGap;
-
     return Scaffold(
-      backgroundColor: MC.bg,
+      backgroundColor: MC.bg.surfaceTone,
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           NotificationListener<ScrollNotification>(
             onNotification: _onScroll,
             child: RefreshIndicator(
+              key: _refreshKey,
               edgeOffset: top,
               onRefresh: () async {
                 ref.invalidate(marketFeedProvider);
@@ -180,6 +205,8 @@ class _MarketPageState extends ConsumerState<MarketPage> {
                       onFavorites: _openFavorites,
                       onTransactions: _openTransactions,
                       anchors: _anchors,
+                      docked: _dockMask & 3 != 0,
+                      onAddProduct: () => context.push('/market/new'),
                       onCategory: (c) => ref
                           .read(marketFilterProvider.notifier)
                           .setCategory(c),
@@ -187,10 +214,15 @@ class _MarketPageState extends ConsumerState<MarketPage> {
                   ),
                   products.when(
                     loading: () => SliverPadding(
-                      padding: EdgeInsets.fromLTRB(12, 16, 12, navFabSpace(context)),
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        16,
+                        12,
+                        navFabSpace(context),
+                      ),
                       sliver: _grid(
                         count: 6,
-                        builder: (_, _) => const SkeletonBox(radius: 16),
+                        builder: (_, _) => const ProductCardSkeleton(),
                       ),
                     ),
                     error: (e, _) => SliverFillRemaining(
@@ -207,13 +239,12 @@ class _MarketPageState extends ConsumerState<MarketPage> {
                         return SliverFillRemaining(
                           hasScrollBody: false,
                           child: Padding(
-                            padding:
-                                EdgeInsets.only(bottom: navSpace(context)),
+                            padding: EdgeInsets.only(bottom: navSpace(context)),
                             child: const EmptyState(
-                              icon: FeatureIcons.search,
-                              title: 'Belum ada barang',
+                              mascot: EmptyMascots.search,
+                              title: 'Pencarian Tidak Ditemukan',
                               message:
-                                  'Coba ubah filter, atau jadilah yang pertama memposting.',
+                                  'Coba gunakan kata kunci lain atau hapus filter yang sedang aktif.',
                             ),
                           ),
                         );
@@ -230,22 +261,30 @@ class _MarketPageState extends ConsumerState<MarketPage> {
                             ),
                           ),
                           SliverPadding(
-                            padding:
-                                EdgeInsets.fromLTRB(12, 4, 12, navFabSpace(context)),
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              4,
+                              12,
+                              navFabSpace(context),
+                            ),
                             sliver: _grid(
                               count: list.length,
                               builder: (context, i) => ProductCard(
+                                key: ValueKey(list[i].id),
                                 product: list[i],
-                                onTap: () => context
-                                    .push('/market/product/${list[i].id}'),
+                                onTap: () => context.push(
+                                  '/market/product/${list[i].id}',
+                                ),
                               ),
                             ),
                           ),
                           if (loadingMore)
-                            const SliverToBoxAdapter(
+                            SliverToBoxAdapter(
                               child: Padding(
-                                padding: EdgeInsets.only(bottom: 90),
-                                child: Center(
+                                padding: EdgeInsets.only(
+                                  bottom: navFabSpace(context),
+                                ),
+                                child: const Center(
                                   child: SizedBox(
                                     width: 22,
                                     height: 22,
@@ -269,12 +308,29 @@ class _MarketPageState extends ConsumerState<MarketPage> {
           ..._dockLayer(top, filter.activeCount > 0),
 
           // Tombol "+".
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 380),
-            curve: Curves.easeInOutCubic,
-            right: collapsed ? kNavCollapsedLeft : kNavSideGap,
-            bottom: fabBottom,
-            child: _AddFab(onTap: () => context.push('/market/new')),
+          Consumer(
+            builder: (context, ref, _) {
+              final uploading = ref.watch(
+                uploadQueueProvider.select((u) => u.product),
+              );
+              return WtsFab(
+                color: MC.orangeDeep,
+                icon: FeatureIcons.plus,
+                label: 'Tambah produk',
+                collapsed: collapsed,
+                loading: uploading,
+                onTap: () {
+                  if (uploading) {
+                    showSnack(
+                      context,
+                      'Barang sebelumnya masih diunggah. Tunggu sebentar.',
+                    );
+                    return;
+                  }
+                  context.push('/market/new');
+                },
+              );
+            },
           ),
         ],
       ),
@@ -283,7 +339,8 @@ class _MarketPageState extends ConsumerState<MarketPage> {
 
   List<Widget> _dockLayer(double top, bool filterActive) {
     final width = MediaQuery.sizeOf(context).width;
-    final dockLeft = width - kDockRight - kDockWidth + (kDockWidth - kDockBtn) / 2;
+    final dockLeft =
+        width - kDockRight - kDockWidth + (kDockWidth - kDockBtn) / 2;
     final dockTop = top + 40;
 
     int slotOf(DockId id) {
@@ -314,6 +371,7 @@ class _MarketPageState extends ConsumerState<MarketPage> {
         onTap: onTap,
         hint: hint,
         showDot: dot,
+        elastic: _dockElastic,
       );
     }
 
@@ -321,7 +379,10 @@ class _MarketPageState extends ConsumerState<MarketPage> {
       Positioned(
         right: kDockRight,
         top: dockTop,
-        child: DockCapsule(count: dockPopcount(_dockMask)),
+        child: DockCapsule(
+          count: dockPopcount(_dockMask),
+          elastic: _dockElastic,
+        ),
       ),
       btn(DockId.favorite, FeatureIcons.heart, _openFavorites),
       btn(DockId.orders, FeatureIcons.bag, _openTransactions),
@@ -330,12 +391,6 @@ class _MarketPageState extends ConsumerState<MarketPage> {
         FeatureIcons.search,
         _openSearch,
         hint: 'Cari buku, gawai, catatan kuliah',
-      ),
-      btn(
-        DockId.filter,
-        FeatureIcons.filter,
-        _openFilter,
-        dot: filterActive,
       ),
     ];
   }
@@ -366,10 +421,13 @@ class _Header extends StatelessWidget {
     required this.onFavorites,
     required this.onTransactions,
     required this.onCategory,
+    required this.onAddProduct,
     required this.anchors,
+    required this.docked,
   });
 
   final List<DockAnchor> anchors;
+  final bool docked;
   final double top;
   final int filterCount;
   final String? category;
@@ -377,151 +435,122 @@ class _Header extends StatelessWidget {
   final VoidCallback onFilter;
   final VoidCallback onFavorites;
   final VoidCallback onTransactions;
+  final VoidCallback onAddProduct;
   final ValueChanged<String?> onCategory;
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        const Positioned.fill(child: WarmGlow()),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(height: top + 18),
+            SizedBox(height: top + kWtsHeaderPadding.top),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Row(
-                children: [
-                  Image.asset(
-                    'assets/images/logo_wts.png',
-                    width: 42,
-                    height: 42,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const WtsLogoMark(size: 42),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Want to Sell',
-                    style: mt(
-                      size: 16,
-                      weight: FontWeight.w800,
-                      color: MC.orange,
-                    ),
-                  ),
-                  const Spacer(),
-                  DockAnchorBox(
-                    anchor: anchors[DockId.favorite.index],
-                    child: RoundIconButton(
-                      icon: FeatureIcons.heart,
-                      size: 44,
-                      onTap: onFavorites,
-                      tooltip: 'Favorit',
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  DockAnchorBox(
-                    anchor: anchors[DockId.orders.index],
-                    child: RoundIconButton(
-                      icon: FeatureIcons.bag,
-                      size: 44,
-                      onTap: onTransactions,
-                      tooltip: 'Transaksi saya',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text.rich(
-                TextSpan(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SizedBox(
+                height: kWtsHeaderHeight,
+                child: Row(
                   children: [
-                    TextSpan(
-                      text: 'Cari apa\n',
-                      style: mt(
-                        size: 24,
-                        weight: FontWeight.w800,
-                        color: MC.ink,
-                        height: 1.15,
-                      ),
+                    const WtsLogo(
+                      mark: true,
+                      width: kWtsLogoSize,
+                      height: kWtsLogoSize,
                     ),
-                    TextSpan(
-                      text: 'hari ini?',
-                      style: mt(
-                        size: 24,
-                        weight: FontWeight.w800,
-                        color: MC.orange,
-                        height: 1.15,
+                    const SizedBox(width: 10),
+                    Text('Want to Sell', style: wtsTitleStyle(MC.orange)),
+                    const Spacer(),
+                    // Kapsul putih berisi Favorit + Transaksi (desain). Latarnya
+                    // memudar saat tombol terbang ke dock kanan.
+                    LiquidGlass(
+                      visible: !docked,
+                      clipContent: false,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DockAnchorBox(
+                            anchor: anchors[DockId.favorite.index],
+                            child: Pop(
+                              child: RoundIconButton(
+                                icon: FeatureIcons.heart,
+                                size: 46,
+                                shadow: false,
+                                background: Colors.transparent,
+                                onTap: onFavorites,
+                                tooltip: 'Favorit',
+                              ),
+                            ),
+                          ),
+                          DockAnchorBox(
+                            anchor: anchors[DockId.orders.index],
+                            child: Pop(
+                              child: RoundIconButton(
+                                icon: FeatureIcons.bag,
+                                size: 46,
+                                shadow: false,
+                                background: Colors.transparent,
+                                onTap: onTransactions,
+                                tooltip: 'Transaksi saya',
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 8),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text(
-                'Barang kuliah, kos, sampai jasa dari sesama\nmahasiswa Nusa Putra.',
-                style: mt(
-                  size: 13,
-                  weight: FontWeight.w500,
-                  color: MC.slate,
-                  height: 1.45,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Semantics(
+                button: true,
+                label: 'Mulai jual',
+                child: GestureDetector(
+                  onTap: onAddProduct,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: Align(
+                          alignment: Alignment.center,
+                          heightFactor: .62,
+                          child: Image.asset(
+                            'assets/images/banner_wtsell.webp',
+                            width: double.infinity,
+                            fit: BoxFit.fitWidth,
+                            filterQuality: FilterQuality.high,
+                            errorBuilder: (_, _, _) =>
+                                const SizedBox(height: 120),
+                          ),
+                        ),
+                    ),
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 16),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 26),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: DockAnchorBox(
-                      anchor: anchors[DockId.search.index],
-                      child: _SearchBox(onTap: onSearch),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  DockAnchorBox(
-                    anchor: anchors[DockId.filter.index],
-                    child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      RoundIconButton(
-                        icon: FeatureIcons.filter,
-                        size: 52,
-                        iconSize: 24,
-                        onTap: onFilter,
-                        tooltip: 'Filter',
-                      ),
-                      if (filterCount > 0)
-                        Positioned(
-                          right: 2,
-                          top: 2,
-                          child: Container(
-                            width: 12,
-                            height: 12,
-                            decoration: BoxDecoration(
-                              color: MC.orange,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  ),
-                ],
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: DockAnchorBox(
+                anchor: anchors[DockId.search.index],
+                child: Morph(
+                  tag: 'market-search',
+                  icon: Icons.search,
+                  child: _SearchBox(onTap: onSearch),
+                ),
               ),
             ),
-            const SizedBox(height: 18),
-SizedBox(
-              height: 40,
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 36,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   _CategoryChip(
                     label: 'Semua',
@@ -529,7 +558,7 @@ SizedBox(
                     onTap: () => onCategory(null),
                   ),
                   for (final c in kProductCategories) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 8),
                     _CategoryChip(
                       label: c,
                       selected: category == c,
@@ -539,7 +568,7 @@ SizedBox(
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
           ],
         ),
       ],
@@ -554,37 +583,34 @@ class _SearchBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 52,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .92),
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: softShadow(.10, 16),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(26),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Row(
-              children: [
-                const AppIcon(FeatureIcons.search, size: 22, color: MC.slate),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Cari buku, gawai, catatan kuliah',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: mt(
-                      size: 14,
-                      weight: FontWeight.w500,
-                      color: MC.slateLight,
+    return LiquidGlass(
+      child: SizedBox(
+        height: 52,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(26),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(
+                children: [
+                  AppIcon(FeatureIcons.search, size: 22, color: MC.slate.textTone),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Cari buku, gawai, catatan kuliah, atau tar...',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: mt(
+                        size: 14,
+                        weight: FontWeight.w500,
+                        color: MC.slateLight.textTone,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -608,21 +634,21 @@ class _CategoryChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? MC.blue : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? MC.blue : MC.line),
-        ),
-        child: Text(
-          label,
-          style: mt(
-            size: 13,
-            weight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.ink,
+      child: LiquidGlass(
+        shadow: false,
+        borderRadius: BorderRadius.circular(12),
+        tintColor: selected ? MC.orangeDeep : null,
+        tintOpacity: selected ? 0.78 : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: mt(
+              size: 13,
+              weight: FontWeight.w600,
+              color: selected ? Colors.white.textTone : AppColors.ink.textTone,
+            ),
           ),
         ),
       ),
@@ -649,44 +675,37 @@ class _CountRow extends StatelessWidget {
         children: [
           Text(
             '$count barang',
-            style: mt(size: 13, weight: FontWeight.w500, color: MC.slate),
+            style: mt(size: 13, weight: FontWeight.w500, color: MC.slate.textTone),
           ),
           const Spacer(),
-          PopupMenuButton<MarketSort>(
-            onSelected: onSort,
-            position: PopupMenuPosition.under,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            color: Colors.white,
-            itemBuilder: (_) => [
-              for (final s in MarketSort.values)
-                PopupMenuItem(
-                  value: s,
-                  child: Text(
-                    s.label,
-                    style: mt(
-                      size: 14,
-                      weight: s == sort ? FontWeight.w700 : FontWeight.w500,
-                      color: s == sort ? MC.blue : MC.text,
-                    ),
-                  ),
-                ),
-            ],
-            child: Row(
+          Builder(
+            builder: (button) => InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () async {
+                final picked = await showGlassSortMenu<MarketSort>(
+                  button,
+                  values: MarketSort.values,
+                  selected: sort,
+                  labelOf: (s) => s.label,
+                  accent: MC.orangeDeep.textTone,
+                );
+                if (picked != null) onSort(picked);
+              },
+              child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   sort.label,
-                  style: mt(size: 13, weight: FontWeight.w600, color: MC.ink),
+                  style: mt(size: 13, weight: FontWeight.w600, color: MC.ink.textTone),
                 ),
                 const SizedBox(width: 2),
-                const AppIcon(
+                AppIcon(
                   FeatureIcons.chevronDown,
                   size: 20,
-                  color: MC.ink,
+                  color: MC.ink.textTone,
                 ),
               ],
+            ),
             ),
           ),
         ],
@@ -699,36 +718,3 @@ class _CountRow extends StatelessWidget {
 
 /// Tombol yang bisa "terbang" dari posisi aslinya di header ke dock kanan.
 /// Urutan id = urutan slot dari atas: favorit, pesanan, cari, filter.
-class _AddFab extends StatelessWidget {
-  const _AddFab({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: kNavCircle,
-      height: kNavCircle,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: MC.blue,
-        boxShadow: [
-          BoxShadow(
-            color: MC.blue.withValues(alpha: .42),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: const AppIcon(FeatureIcons.plus, size: 30, color: Colors.white),
-        ),
-      ),
-    );
-  }
-}

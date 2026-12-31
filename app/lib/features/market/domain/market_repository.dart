@@ -1,7 +1,7 @@
 import 'package:wts/features/market/domain/product.dart';
 import 'package:wts/features/market/domain/product_query.dart';
 
-/// Kontrak data Market. Implementasi palsu: data/fake_market_repository.dart.
+/// Kontrak data Market. Implementasi: data/supabase_market_repository.dart.
 /// Implementasi online: data/supabase_market_repository.dart (view
 /// products_public + RPC create_product / extend_product / delete_product /
 /// mark_sold).

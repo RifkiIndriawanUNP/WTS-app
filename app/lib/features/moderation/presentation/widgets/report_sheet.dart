@@ -1,10 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/home_ui.dart';
 import '../../data/report_repository.dart';
 import '../../domain/report.dart';
 import '../providers/report_providers.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Lembar "Laporkan". Mengembalikan true bila laporan terkirim.
 /// Setelah itu tampilkan pesan terima kasih (lihat [showReportSentSnack]).
@@ -24,9 +27,7 @@ void showReportSentSnack(BuildContext context) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      const SnackBar(
-        content: Text('Terima kasih. Laporanmu akan ditinjau moderator.'),
-      ),
+      glassSnackBar('Terima kasih. Laporanmu akan ditinjau moderator.'),
     );
 }
 
@@ -96,14 +97,14 @@ class _ReportFormState extends ConsumerState<_ReportForm> {
         const SizedBox(height: 4),
         Text(
           'Pilih alasan yang paling sesuai. Laporanmu rahasia, yang dilaporkan tidak tahu siapa pelapornya.',
-          style: HomeText.s(13, color: HomeColors.muted, height: 1.4),
+          style: HomeText.s(13, color: HomeColors.muted.textTone, height: 1.4),
         ),
         const SizedBox(height: 12),
-        for (final r in ReportReason.values)
+        for (final r in ReportReason.forTarget(widget.target))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _OptionRow(
-              label: r.label,
+              label: r.labelFor(widget.target),
               selected: _reason == r,
               onTap: _sending ? null : () => setState(() => _reason = r),
             ),
@@ -120,28 +121,28 @@ class _ReportFormState extends ConsumerState<_ReportForm> {
           style: HomeText.s(14),
           decoration: InputDecoration(
             hintText: 'Jelaskan singkat apa yang bermasalah...',
-            hintStyle: HomeText.s(13, color: HomeColors.faint),
+            hintStyle: HomeText.s(13, color: HomeColors.faint.textTone),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: Colors.white.surfaceTone,
             contentPadding: const EdgeInsets.all(14),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFFE1E7F5), width: 1.5),
+              borderSide: BorderSide(color: Color(0xFFE1E7F5).lineTone, width: 1.5),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: HomeColors.blue, width: 1.5),
+              borderSide: BorderSide(color: HomeColors.blue.lineTone, width: 1.5),
             ),
             disabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFFE1E7F5), width: 1.5),
+              borderSide: BorderSide(color: Color(0xFFE1E7F5).lineTone, width: 1.5),
             ),
           ),
         ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text(_error!, style: HomeText.s(13, color: HomeColors.danger)),
+            child: Text(_error!, style: HomeText.s(13, color: HomeColors.danger.textTone)),
           ),
         const SizedBox(height: 14),
         Row(
@@ -189,10 +190,10 @@ class _OptionRow extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? HomeColors.tint : Colors.white,
+            color: (selected ? HomeColors.tint : Colors.white).surfaceTone,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: selected ? HomeColors.blue : const Color(0xFFE1E7F5),
+              color: (selected ? HomeColors.blue.lineTone : Color(0xFFE1E7F5).lineTone).lineTone,
               width: 1.5,
             ),
           ),
@@ -204,7 +205,7 @@ class _OptionRow extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: selected ? HomeColors.blue : const Color(0xFFD5DBEA),
+                    color: (selected ? HomeColors.blue.lineTone : Color(0xFFD5DBEA).lineTone).lineTone,
                     width: 2.5,
                   ),
                 ),
@@ -213,9 +214,9 @@ class _OptionRow extends StatelessWidget {
                         child: Container(
                           width: 12,
                           height: 12,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: HomeColors.blue,
+                            color: HomeColors.blue.surfaceTone,
                           ),
                         ),
                       )

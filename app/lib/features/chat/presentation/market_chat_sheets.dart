@@ -231,6 +231,171 @@ Future<String?> showPlaceSheet(BuildContext context, {String? current}) {
   );
 }
 
+// ---------------------------------------------------------------- jadwalkan
+
+typedef ScheduleDraft = ({DateTime? meetAt, String? place});
+
+/// Sheet "Jadwalkan": tanggal & jam (boleh dikosongkan) dan tempat (bawaan:
+/// titik temu postingan). Null bila batal.
+Future<ScheduleDraft?> showScheduleSheet(
+  BuildContext context, {
+  DateTime? meetAt,
+  String? place,
+}) {
+  return showChatSheet<ScheduleDraft>(
+    context,
+    builder: (_) => _ScheduleSheet(meetAt: meetAt, place: place),
+  );
+}
+
+class _ScheduleSheet extends StatefulWidget {
+  const _ScheduleSheet({this.meetAt, this.place});
+
+  final DateTime? meetAt;
+  final String? place;
+
+  @override
+  State<_ScheduleSheet> createState() => _ScheduleSheetState();
+}
+
+class _ScheduleSheetState extends State<_ScheduleSheet> {
+  late DateTime? _meetAt = widget.meetAt;
+  late String? _place = widget.place;
+
+  Future<void> _editTime() async {
+    final n = DateTime.now();
+    final picked = await pickMeetTime(
+      context,
+      _meetAt ?? DateTime(n.year, n.month, n.day + 1, 10),
+    );
+    if (picked != null && mounted) setState(() => _meetAt = picked);
+  }
+
+  Future<void> _editPlace() async {
+    final picked = await showPlaceSheet(context, current: _place);
+    if (picked != null && mounted) setState(() => _place = picked);
+  }
+
+  Widget _field({
+    required WtsIcon icon,
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+    VoidCallback? onClear,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFE3E7F0)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: ChatColors.blueTint,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: AppIcon(icon, color: ChatColors.blue, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: ChatColors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: ChatColors.ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onClear != null)
+                IconButton(
+                  onPressed: onClear,
+                  tooltip: 'Hapus jadwal',
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 20,
+                    color: ChatColors.muted,
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    color: ChatColors.muted,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final at = _meetAt;
+    return ChatSheetFrame(
+      title: 'Jadwalkan',
+      subtitle:
+          'Tanpa tanggal, tombol Berangkat bisa langsung ditekan setelah sepakat. '
+          'Dengan tanggal, aktif 3 jam sebelumnya.',
+      child: SingleChildScrollView(
+        child: Column(
+          children: [
+            _field(
+              icon: FeatureIcons.calendarDays,
+              label: 'Tanggal & jam',
+              value: at == null
+                  ? 'Belum diatur'
+                  : '${dayLong(at)} · ${dotClock(at)}',
+              onTap: _editTime,
+              onClear: at == null ? null : () => setState(() => _meetAt = null),
+            ),
+            _field(
+              icon: FeatureIcons.pin,
+              label: 'Tempat',
+              value: _place ?? 'Sesuai postingan',
+              onTap: _editPlace,
+            ),
+            const SizedBox(height: 10),
+            ChatButton(
+              label: 'Simpan jadwal',
+              filled: true,
+              height: 56,
+              onTap: () => Navigator.of(context).pop(
+                (meetAt: _meetAt, place: _place),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ------------------------------------------------------- ubah kesepakatan
 
 typedef OfferDraft = ({int price, DateTime meetAt, String place});
@@ -555,4 +720,4 @@ class _EditOfferSheetState extends State<_EditOfferSheet> {
       ),
     );
   }
-}
+}

@@ -1,9 +1,9 @@
 /// Rentang waktu terbit untuk filter linimasa.
 enum PostTimeRange {
-  all('Semua', null),
-  day('24 jam', Duration(hours: 24)),
-  week('7 hari', Duration(days: 7)),
-  month('30 hari', Duration(days: 30));
+  all('Kapan saja', null),
+  day('24 jam terakhir', Duration(hours: 24)),
+  week('Minggu ini', Duration(days: 7)),
+  month('Bulan ini', Duration(days: 30));
 
   const PostTimeRange(this.label, this.window);
 

@@ -1,34 +1,36 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../shared/widgets/glass_button.dart';
 import '../../../../shared/widgets/glass_sheet.dart';
-import '../../../../shared/widgets/glass_text_field.dart';
 import '../../../auth/auth_routes.dart';
 import '../../../auth/data/auth_repository.dart';
 import '../../../auth/domain/user_profile.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
-import '../../../comments/data/fake_comment_repository.dart';
-import '../../../comments/presentation/providers/comment_providers.dart';
 import '../../../moderation/presentation/providers/report_providers.dart';
 import '../../../moderation/presentation/screens/report_queue_screen.dart';
-import '../../../timeline/data/fake_post_repository.dart';
+import '../../../moderation/presentation/providers/admin_message_providers.dart';
+import '../../../moderation/presentation/screens/admin_messages_screen.dart';
 import '../../../timeline/presentation/providers/feed_providers.dart';
 import '../providers/profile_settings_providers.dart';
 import '../../../../shared/widgets/app_ui.dart';
 import 'blocked_users_screen.dart';
 import 'chat_privacy_screen.dart';
+import 'contact_admin_screen.dart';
 import 'edit_profile_screen.dart';
 import 'help_center_screen.dart';
 import 'legal_menu_screen.dart';
 import 'meetup_points_screen.dart';
+import 'privacy_policy_screen.dart';
 import 'my_reports_screen.dart';
 import 'quick_replies_screen.dart';
+import '../../../../shared/widgets/wts_dialog.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
-/// Versi tampilan (preview). Saat integrasi, ganti dengan package_info_plus.
-const String kAppVersionLabel = '0.1.0 (preview)';
+/// Versi aplikasi yang ditampilkan di Pengaturan.
+const String kAppVersionLabel = '1.0';
 
 /// Pengaturan akun sesuai desain: Akun, Notifikasi, Transaksi, Privasi dan
 /// keamanan, Tampilan, Bantuan, lalu tombol Keluar.
@@ -73,24 +75,15 @@ class SettingsScreen extends ConsumerWidget {
     WidgetRef ref,
     UserProfile user,
   ) async {
-    final confirmed = await showGlassSheet<bool>(
+    final confirmed = await showGlassDialog<bool>(
       context: context,
-      builder: (ctx) => _DeleteAccountSheet(username: user.username),
+      builder: (ctx) => const _DeleteAccountDialog(),
     );
     if (confirmed != true || !context.mounted) {
       return;
     }
     try {
       await ref.read(authControllerProvider.notifier).deleteAccount();
-      // Repo palsu menyimpan data di memori; bersihkan seperti cascade di server.
-      final posts = ref.read(postRepositoryProvider);
-      if (posts is FakePostRepository) {
-        posts.purgeCurrentUserData();
-      }
-      final comments = ref.read(commentRepositoryProvider);
-      if (comments is FakeCommentRepository) {
-        comments.purgeOwnComments();
-      }
       ref.invalidate(feedControllerProvider);
       if (context.mounted) {
         context.go(AuthRoutes.login);
@@ -107,9 +100,11 @@ class SettingsScreen extends ConsumerWidget {
     final user = ref.watch(authControllerProvider.select((s) => s.user));
     final s = ref.watch(profileSettingsProvider);
     final c = ref.read(profileSettingsProvider.notifier);
+    const border = Color(0xFFDDE3F3);
 
     return ProfileScaffold(
       title: 'Pengaturan',
+      backgroundColor: Colors.white.surfaceTone,
       body: user == null
           ? const Center(child: Text('Silakan masuk dulu'))
           : ListView(
@@ -117,68 +112,75 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 const SectionLabel('Akun'),
                 PCard(
+                  radius: 28,
+                  borderColor: border,
                   children: [
-                    PTile(
-                      icon: Icons.mail_outline_rounded,
-                      iconColor: PC.primary,
-                      iconBg: const Color(0xFFEFF6FF),
-                      title: user.email,
-                      subtitle: 'Email kampus (tidak tampil ke pengguna lain)',
-                    ),
                     if (user.isModerator)
                       PTile(
                         icon: Icons.shield_outlined,
-                        iconColor: const Color(0xFF4F46E5),
-                        iconBg: const Color(0xFFEFF2FF),
+                        iconColor: Color(0xFF4F46E5).textTone,
+                        iconBg: Color(0xFFEEF0FF).surfaceTone,
                         title: user.isAdmin ? 'Admin' : 'Moderator',
                         subtitle: 'Peran akunmu',
                       ),
                     PTile(
                       icon: Icons.person_outline_rounded,
-                      iconColor: PC.primary,
-                      iconBg: const Color(0xFFEFF6FF),
-                      title: 'Ubah profil',
-                      subtitle: 'Username, foto, jurusan, bio',
+                      iconColor: Color(0xFF2563EB).textTone,
+                      iconBg: Color(0xFFE0EBFF).surfaceTone,
+                      title: 'Edit profil',
+                      subtitle: 'Nama, foto, username, bio',
                       trailing: PTile.chevron,
                       onTap: () => _edit(context),
                     ),
-                    const PTile(
-                      icon: Icons.verified_user_outlined,
-                      iconColor: Color(0xFF059669),
-                      iconBg: Color(0xFFECFDF5),
-                      title: 'Verifikasi mahasiswa',
-                      trailing: StatusPill(
-                        label: 'Terverifikasi',
-                        fg: Color(0xFF047857),
-                        bg: Color(0xFFECFDF5),
-                        border: Color(0xFFBBF7D0),
-                      ),
+                    PTile(
+                      icon: Icons.block_rounded,
+                      iconColor: Color(0xFF7C3AED).textTone,
+                      iconBg: Color(0xFFF0E7FF).surfaceTone,
+                      title: 'Pengguna diblokir',
+                      subtitle: 'Kelola akun yang kamu blokir',
+                      trailing: PTile.chevron,
+                      onTap: () => _push(context, const BlockedUsersScreen()),
                     ),
                   ],
                 ),
                 if (user.isModerator) ...[
                   const SectionLabel('Moderasi'),
                   PCard(
+                    radius: 28,
+                    borderColor: border,
                     children: [
                       PTile(
                         icon: Icons.flag_outlined,
-                        iconColor: const Color(0xFFE11D48),
-                        iconBg: const Color(0xFFFFECED),
+                        iconColor: Color(0xFFE11D48).textTone,
+                        iconBg: Color(0xFFFFECED).surfaceTone,
                         title: 'Antrean laporan',
                         subtitle: 'Tinjau laporan konten dari pengguna',
                         trailing: const _PendingBadge(),
                         onTap: () => _push(context, const ReportQueueScreen()),
                       ),
+                      if (user.isAdmin)
+                        PTile(
+                          icon: Icons.mail_outline_rounded,
+                          iconColor: Color(0xFF9333EA).textTone,
+                          iconBg: Color(0xFFF3E8FF).surfaceTone,
+                          title: 'Pesan hubungi admin',
+                          subtitle: 'Pesan yang dikirim pengguna',
+                          trailing: const _AdminMessageBadge(),
+                          onTap: () =>
+                              _push(context, const AdminMessagesScreen()),
+                        ),
                     ],
                   ),
                 ],
                 const SectionLabel('Notifikasi'),
                 PCard(
+                  radius: 28,
+                  borderColor: border,
                   children: [
                     PTile(
                       icon: Icons.chat_bubble_outline_rounded,
-                      iconColor: PC.primary,
-                      iconBg: const Color(0xFFEFF6FF),
+                      iconColor: Color(0xFF0D9488).textTone,
+                      iconBg: Color(0xFFD7F5F0).surfaceTone,
                       title: 'Chat dan kesepakatan',
                       subtitle: 'Pesan baru, tawaran, persetujuan',
                       trailing: PSwitch(
@@ -188,8 +190,8 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     PTile(
                       icon: Icons.notifications_none_rounded,
-                      iconColor: const Color(0xFFD97706),
-                      iconBg: const Color(0xFFFFF7DD),
+                      iconColor: Color(0xFFD97706).textTone,
+                      iconBg: Color(0xFFFFF4C9).surfaceTone,
                       title: 'Pengingat jadwal COD',
                       subtitle: 'H-1 dan 1 jam sebelum bertemu',
                       trailing: PSwitch(
@@ -198,9 +200,9 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     ),
                     PTile(
-                      icon: Icons.groups_outlined,
-                      iconColor: const Color(0xFF9333EA),
-                      iconBg: const Color(0xFFF7EFFF),
+                      icon: Icons.person_outline_rounded,
+                      iconColor: Color(0xFFDB2777).textTone,
+                      iconBg: Color(0xFFFCE7F3).surfaceTone,
                       title: 'Postingan dan komentar',
                       subtitle: 'Balasan dan suara untuk postinganmu',
                       trailing: PSwitch(
@@ -210,13 +212,15 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const SectionLabel('Transaksi'),
+                const SectionLabel('Transaksi COD'),
                 PCard(
+                  radius: 28,
+                  borderColor: border,
                   children: [
                     PTile(
                       icon: Icons.bolt_rounded,
-                      iconColor: const Color(0xFFF59E0B),
-                      iconBg: const Color(0xFFFFF9DB),
+                      iconColor: Color(0xFFEA580C).textTone,
+                      iconBg: Color(0xFFFFEDD5).surfaceTone,
                       title: 'Chat cepat',
                       subtitle: 'Kelola pesan sekali ketuk',
                       trailing: PTile.chevron,
@@ -224,8 +228,8 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     PTile(
                       icon: Icons.location_on_outlined,
-                      iconColor: const Color(0xFFE11D48),
-                      iconBg: const Color(0xFFFFECED),
+                      iconColor: Color(0xFFE11D48).textTone,
+                      iconBg: Color(0xFFFFE4E6).surfaceTone,
                       title: 'Titik temu favorit',
                       subtitle: s.meetupPoints.isEmpty
                           ? 'Belum ada titik temu'
@@ -237,11 +241,13 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 const SectionLabel('Privasi dan keamanan'),
                 PCard(
+                  radius: 28,
+                  borderColor: border,
                   children: [
                     PTile(
-                      icon: Icons.masks_outlined,
-                      iconColor: const Color(0xFF475569),
-                      iconBg: const Color(0xFFF1F5F9),
+                      icon: Icons.visibility_off_outlined,
+                      iconColor: Color(0xFF475569).textTone,
+                      iconBg: Color(0xFFE9EEF6).surfaceTone,
                       title: 'Posting anonim secara default',
                       subtitle: 'Namamu disembunyikan dari orang lain',
                       trailing: PSwitch(
@@ -251,86 +257,92 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     PTile(
                       icon: Icons.chat_bubble_outline_rounded,
-                      iconColor: PC.primary,
-                      iconBg: const Color(0xFFEFF6FF),
+                      iconColor: Color(0xFF0891B2).textTone,
+                      iconBg: Color(0xFFCFFAFE).surfaceTone,
                       title: 'Siapa yang bisa chat kamu',
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            s.chatAudience.title,
-                            style: pjs(13.5, color: PC.muted),
-                          ),
-                          const SizedBox(width: 2),
-                          PTile.chevron,
-                        ],
-                      ),
-                      onTap: () => _push(context, const ChatPrivacyScreen()),
-                    ),
-                    PTile(
-                      icon: Icons.block_rounded,
-                      iconColor: const Color(0xFFE11D48),
-                      iconBg: const Color(0xFFFFECED),
-                      title: 'Akun yang diblokir',
-                      subtitle: 'Lihat dan buka blokir akun',
+                      subtitle: s.chatAudience.title,
                       trailing: PTile.chevron,
-                      onTap: () => _push(context, const BlockedUsersScreen()),
+                      onTap: () => _push(context, const ChatPrivacyScreen()),
                     ),
                   ],
                 ),
-                const SectionLabel('Tampilan'),
+                const SectionLabel('Tampilan dan bahasa'),
                 PCard(
+                  radius: 28,
+                  borderColor: border,
                   children: [
                     PTile(
+                      icon: Icons.language_rounded,
+                      iconColor: Color(0xFF059669).textTone,
+                      iconBg: Color(0xFFDFFBED).surfaceTone,
+                      title: 'Bahasa',
+                      trailing: _MiniSegmented(
+                        labels: [for (final l in AppLanguage.values) l.label],
+                        index: s.language.index,
+                        onChanged: (i) => c.setLanguage(AppLanguage.values[i]),
+                      ),
+                    ),
+                    PTile(
                       icon: Icons.wb_sunny_outlined,
-                      iconColor: PC.primary,
-                      iconBg: const Color(0xFFEFF6FF),
-                      title: 'Mode gelap / terang',
-                      trailing: PSwitch(
-                        value: s.darkMode,
-                        onChanged: c.setDarkMode,
+                      iconColor: Color(0xFF4F46E5).textTone,
+                      iconBg: Color(0xFFEEF0FF).surfaceTone,
+                      title: 'Tema',
+                      trailing: _MiniSegmented(
+                        labels: [for (final t in ThemePref.values) t.label],
+                        index: s.themePref.index,
+                        small: true,
+                        onChanged: (i) => c.setThemePref(ThemePref.values[i]),
                       ),
                     ),
                   ],
                 ),
                 const SectionLabel('Bantuan'),
                 PCard(
+                  radius: 28,
+                  borderColor: border,
                   children: [
                     PTile(
                       icon: Icons.help_outline_rounded,
-                      iconColor: PC.primary,
-                      iconBg: const Color(0xFFEFF6FF),
+                      iconColor: Color(0xFF0284C7).textTone,
+                      iconBg: Color(0xFFE0F2FE).surfaceTone,
                       title: 'Pusat bantuan',
+                      subtitle: 'Jawaban cepat dan panduan',
                       trailing: PTile.chevron,
                       onTap: () => _push(context, const HelpCenterScreen()),
                     ),
                     PTile(
+                      icon: Icons.headset_mic_outlined,
+                      iconColor: Color(0xFF9333EA).textTone,
+                      iconBg: Color(0xFFF3E8FF).surfaceTone,
+                      title: 'Hubungi admin',
+                      subtitle: 'Balasan dalam 1 hari kerja',
+                      trailing: PTile.chevron,
+                      onTap: () => _push(context, const ContactAdminScreen()),
+                    ),
+                    PTile(
                       icon: Icons.flag_outlined,
-                      iconColor: const Color(0xFFE11D48),
-                      iconBg: const Color(0xFFFFECED),
+                      iconColor: Color(0xFFE11D48).textTone,
+                      iconBg: Color(0xFFFFE4E6).surfaceTone,
                       title: 'Laporan saya',
                       subtitle: 'Status laporan yang pernah kamu kirim',
                       trailing: PTile.chevron,
                       onTap: () => _push(context, const MyReportsScreen()),
                     ),
                     PTile(
-                      icon: Icons.error_outline_rounded,
-                      iconColor: const Color(0xFFD97706),
-                      iconBg: const Color(0xFFFFF9DB),
-                      title: 'Laporkan masalah',
-                      trailing: PTile.chevron,
-                      onTap: () => showSnack(
-                        context,
-                        'Form laporan masalah belum tersedia di versi preview',
-                      ),
-                    ),
-                    PTile(
-                      icon: Icons.visibility_outlined,
-                      iconColor: const Color(0xFF4F46E5),
-                      iconBg: const Color(0xFFEFF2FF),
-                      title: 'Kebijakan dan ketentuan',
+                      icon: Icons.description_outlined,
+                      iconColor: Color(0xFFB45309).textTone,
+                      iconBg: Color(0xFFFEF3C7).surfaceTone,
+                      title: 'Syarat dan ketentuan',
                       trailing: PTile.chevron,
                       onTap: () => _push(context, const LegalMenuScreen()),
+                    ),
+                    PTile(
+                      icon: Icons.shield_outlined,
+                      iconColor: Color(0xFF16A34A).textTone,
+                      iconBg: Color(0xFFDCFCE7).surfaceTone,
+                      title: 'Kebijakan privasi',
+                      trailing: PTile.chevron,
+                      onTap: () => _push(context, const PrivacyPolicyScreen()),
                     ),
                   ],
                 ),
@@ -338,7 +350,7 @@ class SettingsScreen extends ConsumerWidget {
                 PillButton(
                   label: 'Keluar',
                   icon: Icons.logout_rounded,
-                  color: PC.danger,
+                  color: Color(0xFFDC2626).surfaceTone,
                   height: 56,
                   onTap: () => _signOut(context, ref),
                 ),
@@ -350,16 +362,16 @@ class SettingsScreen extends ConsumerWidget {
                       style: pjs(
                         13.5,
                         w: FontWeight.w700,
-                        color: AppColors.error,
+                        color: Color(0xFFDC2626).textTone,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 10),
                 Center(
                   child: Text(
                     'WTS · versi $kAppVersionLabel',
-                    style: pjs(12.5, color: const Color(0xFF94A3B8)),
+                    style: pjs(12.5, color: Color(0xFF94A3B8).textTone),
                   ),
                 ),
               ],
@@ -368,17 +380,75 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-/// Lembar konfirmasi hapus akun: pengguna harus mengetik username-nya.
-class _DeleteAccountSheet extends StatefulWidget {
-  const _DeleteAccountSheet({required this.username});
+/// Pilihan kecil berbentuk kapsul (Bahasa, Tema).
+class _MiniSegmented extends StatelessWidget {
+  const _MiniSegmented({
+    required this.labels,
+    required this.index,
+    required this.onChanged,
+    this.small = false,
+  });
 
-  final String username;
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+  final bool small;
 
   @override
-  State<_DeleteAccountSheet> createState() => _DeleteAccountSheetState();
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Color(0xFFEEF2FB).surfaceTone,
+        borderRadius: BorderRadius.circular(100),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Semantics(
+              button: true,
+              selected: i == index,
+              label: labels[i],
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: small ? 11 : 16,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: i == index ? PC.primary.surfaceTone : Colors.transparent,
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: Text(
+                    labels[i],
+                    style: pjs(
+                      small ? 12.5 : 14,
+                      w: i == index ? FontWeight.w700 : FontWeight.w600,
+                      color: i == index ? Colors.white.textTone : PC.muted.textTone,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
-class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
+/// Dialog konfirmasi hapus akun: pengguna harus mengetik HAPUS.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
   final TextEditingController _typed = TextEditingController();
 
   @override
@@ -387,61 +457,89 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
     super.dispose();
   }
 
-  bool get _matches => _typed.text.trim().toLowerCase() == widget.username;
+  bool get _matches => _typed.text.trim().toUpperCase() == 'HAPUS';
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        16,
-        24,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Hapus akun?',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
+    return WtsDialog(
+      icon: Icons.delete_outline_rounded,
+      destructive: true,
+      title: 'Hapus akun permanen?',
+      message: 'Tindakan ini tidak bisa dibatalkan.',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Color(0xFFF6F8FD).surfaceTone,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Color(0xFFDDE3F3).lineTone),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Yang akan terhapus:', style: pjs(13.5, w: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  for (final t in const [
+                    'Profil, postingan, dan komentarmu',
+                    'Produk dan chat jual beli',
+                    'Daftar simpan dan pengaturanmu',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 4, 0, 4),
+                      child: Text(t, style: pjs(13, color: PC.muted.textTone)),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Ketik HAPUS untuk melanjutkan',
+                style: pjs(13, w: FontWeight.w700),
               ),
             ),
             const SizedBox(height: 8),
-            Text(
-              'Profil, postingan, komentar, dan chat-mu akan dihapus dan tidak bisa '
-              'dikembalikan. Kamu masih bisa mendaftar lagi dengan email yang sama, '
-              'tetapi sebagai akun baru.',
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
-            ),
-            const SizedBox(height: 16),
-            GlassTextField(
+            TextField(
               controller: _typed,
-              label: 'Ketik @${widget.username} untuk konfirmasi',
-              hintText: widget.username,
+              textCapitalization: TextCapitalization.characters,
               onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 16),
-            GlassButton(
-              label: 'Hapus akun permanen',
-              variant: GlassButtonVariant.danger,
-              onPressed: _matches
-                  ? () => Navigator.of(context).pop(true)
-                  : null,
-            ),
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Batal'),
+              style: pjs(15, w: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: 'HAPUS',
+                hintStyle: pjs(15, color: Color(0xFF94A3B8).textTone),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: Color(0xFFDDE3F3).lineTone),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: PC.primary.lineTone),
+                ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
+      actions: [
+        WtsDialogButton(
+          label: 'Batal',
+          style: WtsDialogButtonStyle.outlinePrimary,
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        WtsDialogButton(
+          label: 'Hapus akun saya',
+          style: WtsDialogButtonStyle.danger,
+          onPressed: _matches ? () => Navigator.of(context).pop(true) : null,
+        ),
+      ],
     );
   }
 }
@@ -452,7 +550,29 @@ class _PendingBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final n = ref.watch(pendingReportCountProvider).asData?.value;
+    return _CountBadge(ref.watch(pendingReportCountProvider).asData?.value);
+  }
+}
+
+/// Jumlah pesan "Hubungi admin" yang belum selesai.
+class _AdminMessageBadge extends ConsumerWidget {
+  const _AdminMessageBadge();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return _CountBadge(
+      ref.watch(pendingAdminMessageCountProvider).asData?.value,
+    );
+  }
+}
+
+class _CountBadge extends StatelessWidget {
+  const _CountBadge(this.n);
+
+  final int? n;
+
+  @override
+  Widget build(BuildContext context) {
     if (n == null || n == 0) {
       return PTile.chevron;
     }
@@ -462,13 +582,13 @@ class _PendingBadge extends ConsumerWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
-            color: AppColors.error,
+            color: AppColors.error.surfaceTone,
             borderRadius: BorderRadius.circular(100),
           ),
           child: Text(
             '$n',
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: Colors.white.textTone,
               fontWeight: FontWeight.w700,
               fontSize: 12,
             ),

@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../core/theme/app_colors.dart';
 import 'glass_container.dart';
 import 'app_icons.dart';
 import '../../core/theme/app_type.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// primary = aksi utama, secondary = aksi pendukung, danger = aksi merusak.
 enum GlassButtonVariant { primary, secondary, danger }
@@ -58,7 +60,10 @@ class GlassButton extends StatelessWidget {
         ? SizedBox(
             width: 22,
             height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.4, color: fg),
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
+              color: fg.textTone,
+            ),
           )
         : Row(
             mainAxisSize: MainAxisSize.min,
@@ -75,7 +80,7 @@ class GlassButton extends StatelessWidget {
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: fg,
+                    color: fg.textTone,
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
                   ),

@@ -1,14 +1,14 @@
 abstract final class AppConstants {
   static const String campusEmailDomain = 'nusaputra.ac.id';
 
+  /// Alamat admin untuk layar Hubungi admin (diganti sesuai alamat resmi).
+  static const String adminEmail = 'admin@nusaputra.ac.id';
+
   // OTP (sama dengan aturan backend: 6 digit, 10 menit, 5 percobaan, kirim ulang 60 dtk)
   static const int otpLength = 6;
   static const int otpResendSeconds = 60;
   static const int otpValidMinutes = 10;
   static const int otpMaxAttempts = 5;
-
-  /// Kode OTP simulasi (hanya untuk mode lokal tanpa backend).
-  static const String simulatedOtp = '123456';
 
   // Profil (mengikuti tabel profiles)
   static const int usernameMin = 3;

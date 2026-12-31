@@ -1,3 +1,4 @@
+import 'package:wts/shared/widgets/page_tag.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -31,7 +32,7 @@ Future<void> openDirectMessage(BuildContext context, String username) async {
     }
     final id = await repo.startDm(targetId);
     if (context.mounted) {
-      context.push('/chat/dm/$id');
+      if (!PageTag.backTo(context, 'dm:$id')) context.push('/chat/dm/$id');
     }
   } on Failure catch (e) {
     if (context.mounted) {

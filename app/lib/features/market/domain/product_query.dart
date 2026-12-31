@@ -31,6 +31,7 @@ class MarketFilter {
     this.maxPrice,
     this.onlyAvailable = false,
     this.onlyNegotiable = false,
+    this.onlyFixedPrice = false,
     this.onlySaved = false,
     this.onlyMine = false,
     this.sort = MarketSort.newest,
@@ -45,6 +46,9 @@ class MarketFilter {
   final int? maxPrice;
   final bool onlyAvailable;
   final bool onlyNegotiable;
+
+  /// "Harga pas": hanya barang yang tidak bisa nego.
+  final bool onlyFixedPrice;
   final bool onlySaved;
   final bool onlyMine;
   final MarketSort sort;
@@ -58,6 +62,7 @@ class MarketFilter {
       (maxPrice != null ? 1 : 0) +
       (onlyAvailable ? 1 : 0) +
       (onlyNegotiable ? 1 : 0) +
+      (onlyFixedPrice ? 1 : 0) +
       (sort != MarketSort.newest ? 1 : 0);
 
   /// Jumlah semua filter aktif (untuk badge tombol filter).
@@ -77,6 +82,7 @@ class MarketFilter {
     Object? maxPrice = _unset,
     bool? onlyAvailable,
     bool? onlyNegotiable,
+    bool? onlyFixedPrice,
     bool? onlySaved,
     bool? onlyMine,
     MarketSort? sort,
@@ -99,6 +105,7 @@ class MarketFilter {
           identical(maxPrice, _unset) ? this.maxPrice : maxPrice as int?,
       onlyAvailable: onlyAvailable ?? this.onlyAvailable,
       onlyNegotiable: onlyNegotiable ?? this.onlyNegotiable,
+      onlyFixedPrice: onlyFixedPrice ?? this.onlyFixedPrice,
       onlySaved: onlySaved ?? this.onlySaved,
       onlyMine: onlyMine ?? this.onlyMine,
       sort: sort ?? this.sort,
@@ -132,6 +139,7 @@ List<Product> applyMarketFilter(
     if (f.maxPrice != null && p.price > f.maxPrice!) return false;
     if (f.onlyAvailable && p.status != ProductStatus.available) return false;
     if (f.onlyNegotiable && !p.negotiable) return false;
+    if (f.onlyFixedPrice && p.negotiable) return false;
     return true;
   }).toList();
 

@@ -132,6 +132,15 @@ class MarketChat {
 
   bool get bothArrived => arrived.length >= 2;
 
+  /// Tombol Berangkat aktif mulai 3 jam sebelum jadwal (null = tanpa jadwal,
+  /// boleh kapan saja). Server menegakkan aturan yang sama (set_chat_progress).
+  DateTime? get departOpensAt => meetAt?.subtract(const Duration(hours: 3));
+
+  bool get canDepart {
+    final opens = departOpensAt;
+    return opens == null || !DateTime.now().isBefore(opens);
+  }
+
   String otherId(String meId) => buyerId == meId ? sellerId : buyerId;
 
   bool get isActiveDeal =>

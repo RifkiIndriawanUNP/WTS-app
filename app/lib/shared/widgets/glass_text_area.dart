@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
 import 'glass_container.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Input banyak baris berbahan kaca, dengan penghitung karakter di kanan bawah.
 class GlassTextArea extends StatefulWidget {
@@ -122,7 +124,7 @@ class _GlassTextAreaState extends State<GlassTextArea> {
                   '$length/${widget.maxLength}',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: nearLimit
-                        ? AppColors.error
+                        ? AppColors.error.textTone
                         : scheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
@@ -137,7 +139,7 @@ class _GlassTextAreaState extends State<GlassTextArea> {
             child: Text(
               widget.errorText!,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.error,
+                color: AppColors.error.textTone,
               ),
             ),
           ),

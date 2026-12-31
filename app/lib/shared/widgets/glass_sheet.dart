@@ -1,13 +1,19 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/wts_overlay.dart';
+import 'dart:ui';
+
+import 'package:flutter/cupertino.dart' show CupertinoDatePicker, CupertinoDatePickerMode;
+import 'package:flutter/material.dart' hide Text;
 
 import '../../core/theme/app_colors.dart';
-import 'glass_button.dart';
 import 'glass_container.dart';
 import 'app_icons.dart';
+import 'wts_dialog.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 Color _sheetTint(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark
-    ? const Color(0xFF13213F)
+    ? AppDark.card
     : Colors.white;
 
 /// Bottom sheet berlapis kaca.
@@ -22,7 +28,7 @@ Future<T?> showGlassSheet<T>({
     elevation: 0,
     isScrollControlled: true,
     useSafeArea: true,
-    barrierColor: Colors.black.withValues(alpha: 0.25),
+    barrierColor: kWtsBarrierColor,
     builder: (ctx) {
       final scheme = Theme.of(ctx).colorScheme;
       return Padding(
@@ -123,9 +129,9 @@ Future<String?> showOptionPicker(
                     ),
                   ),
                   trailing: isSelected
-                      ? const WIcon(
+                      ? WIcon(
                           Icons.check_circle_rounded,
-                          color: AppColors.secondary,
+                          color: AppColors.secondary.textTone,
                         )
                       : null,
                   onTap: () => Navigator.of(ctx).pop(option),
@@ -146,50 +152,18 @@ Future<void> showGlassMessage(
   required String message,
   String buttonLabel = 'Mengerti',
 }) {
-  return showDialog<void>(
+  return showGlassDialog<void>(
     context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.30),
-    builder: (ctx) {
-      final theme = Theme.of(ctx);
-      return Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        child: GlassContainer(
-          radius: 28,
-          blur: 30,
-          tint: _sheetTint(ctx),
-          tintOpacity: 0.84,
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 22),
-              GlassButton(
-                label: buttonLabel,
-                height: 48,
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-            ],
-          ),
+    builder: (ctx) => WtsDialog(
+      title: title,
+      message: message,
+      actions: [
+        WtsDialogButton(
+          label: buttonLabel,
+          onPressed: () => Navigator.of(ctx).pop(),
         ),
-      );
-    },
+      ],
+    ),
   );
 }
 
@@ -202,60 +176,214 @@ Future<bool?> showGlassConfirm(
   String cancelLabel = 'Batal',
   bool destructive = false,
 }) {
-  return showDialog<bool>(
+  return showGlassDialog<bool>(
     context: context,
-    barrierColor: Colors.black.withValues(alpha: 0.30),
+    builder: (ctx) => WtsDialog(
+      title: title,
+      message: message,
+      actions: [
+        WtsDialogButton(
+          label: cancelLabel,
+          style: WtsDialogButtonStyle.outlinePrimary,
+          onPressed: () => Navigator.of(ctx).pop(false),
+        ),
+        WtsDialogButton(
+          label: confirmLabel,
+          style: destructive
+              ? WtsDialogButtonStyle.danger
+              : WtsDialogButtonStyle.primary,
+          onPressed: () => Navigator.of(ctx).pop(true),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Dialog berlapis kaca: latar di belakangnya diburamkan dan AlertDialog /
+/// Dialog di dalamnya dibuat tembus pandang. Pakai ini untuk SEMUA dialog
+/// (pengganti showDialog) agar tampilannya konsisten.
+Future<T?> showGlassDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: kWtsBarrierColor,
+    transitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (ctx, _, _) {
+      final base = Theme.of(ctx);
+      final dark = base.brightness == Brightness.dark;
+      return SafeArea(
+        child: Theme(
+          data: base.copyWith(
+            dialogTheme: DialogThemeData(
+              backgroundColor: _sheetTint(ctx).withValues(alpha: 0.78),
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+                side: BorderSide(
+                  color: dark ? AppDark.line : Colors.white.withValues(alpha: 0.90),
+                  width: 1.2,
+                ),
+              ),
+            ),
+          ),
+          child: Builder(builder: builder),
+        ),
+      );
+    },
+    transitionBuilder: (ctx, anim, _, child) {
+      final t = Curves.easeOut.transform(anim.value);
+      return BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12 * t, sigmaY: 12 * t),
+        child: FadeTransition(opacity: anim, child: child),
+      );
+    },
+  );
+}
+
+/// Pemilih tanggal berlapis kaca.
+Future<DateTime?> showGlassDatePicker({
+  required BuildContext context,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  String confirmLabel = 'Pilih',
+}) {
+  return showGlassDialog<DateTime>(
+    context: context,
     builder: (ctx) {
-      final theme = Theme.of(ctx);
+      var picked = initialDate;
+      return StatefulBuilder(
+        builder: (ctx, setState) => Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CalendarDatePicker(
+                  initialDate: initialDate,
+                  firstDate: firstDate,
+                  lastDate: lastDate,
+                  onDateChanged: (d) => picked = d,
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Batal'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(picked),
+                      child: Text(confirmLabel),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Snackbar berlapis kaca (tembus pandang + blur).
+SnackBar glassSnackBar(
+  String message, {
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
+  return SnackBar(
+    behavior: SnackBarBehavior.floating,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    duration: Duration(seconds: actionLabel == null ? 3 : 4),
+    margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+    padding: EdgeInsets.zero,
+    content: Builder(
+      builder: (ctx) => GlassContainer(
+        radius: 20,
+        blur: 24,
+        tint: _sheetTint(ctx),
+        tintOpacity: 0.80,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+          message,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: Theme.of(ctx).colorScheme.onSurface,
+          ),
+        ),
+            ),
+            if (actionLabel != null)
+              TextButton(
+                onPressed: () {
+                  ScaffoldMessenger.of(ctx).hideCurrentSnackBar();
+                  onAction?.call();
+                },
+                child: Text(actionLabel),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Pemilih jam berlapis kaca (24 jam).
+Future<TimeOfDay?> showGlassTimePicker({
+  required BuildContext context,
+  required TimeOfDay initialTime,
+  String confirmLabel = 'Pilih',
+}) {
+  return showGlassDialog<TimeOfDay>(
+    context: context,
+    builder: (ctx) {
+      var picked = initialTime;
       return Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
         insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        child: GlassContainer(
-          radius: 28,
-          blur: 30,
-          tint: _sheetTint(ctx),
-          tintOpacity: 0.84,
-          padding: const EdgeInsets.all(24),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 22),
-              Row(
-                children: [
-                  Expanded(
-                    child: GlassButton(
-                      label: cancelLabel,
-                      variant: GlassButtonVariant.secondary,
-                      height: 48,
-                      onPressed: () => Navigator.of(ctx).pop(false),
-                    ),
+              SizedBox(
+                height: 180,
+                child: CupertinoDatePicker(
+                  mode: CupertinoDatePickerMode.time,
+                  use24hFormat: true,
+                  initialDateTime: DateTime(
+                    2000,
+                    1,
+                    1,
+                    initialTime.hour,
+                    initialTime.minute,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: GlassButton(
-                      label: confirmLabel,
-                      variant: destructive
-                          ? GlassButtonVariant.danger
-                          : GlassButtonVariant.primary,
-                      height: 48,
-                      onPressed: () => Navigator.of(ctx).pop(true),
-                    ),
+                  onDateTimeChanged: (d) =>
+                      picked = TimeOfDay(hour: d.hour, minute: d.minute),
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Batal'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(picked),
+                    child: Text(confirmLabel),
                   ),
                 ],
               ),

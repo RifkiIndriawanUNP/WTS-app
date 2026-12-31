@@ -21,7 +21,7 @@ const PostActionResult _none = (outcome: PostActionOutcome.none, post: null);
 void _snack(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+    ..showSnackBar(glassSnackBar(message));
 }
 
 /// Menu titik tiga lengkap: buka menu, konfirmasi, jalankan aksi, tampilkan

@@ -562,13 +562,25 @@ class SupabaseMarketChatRepository implements MarketChatRepository {
   @override
   Future<void> updateSchedule(
     String chatId, {
-    required DateTime meetAt,
-    required String place,
+    DateTime? meetAt,
+    String? place,
   }) => _guard(() async {
-    final meet = await _meetParams(meetAt, place);
+    await _ensurePlaces();
+    final placeId = _placeId(place);
+    if (place != null && placeId == null) {
+      throw const Failure(
+        'invalid_meetup_place',
+        'Titik temu tidak tersedia. Pilih titik temu lain.',
+      );
+    }
     await _client.rpc(
       'set_meetup',
-      params: {'p_chat': chatId, ...meet, 'p_note': null},
+      params: {
+        'p_chat': chatId,
+        'p_meet_at': meetAt?.toUtc().toIso8601String(),
+        'p_place': placeId,
+        'p_note': null,
+      },
     );
     _poke();
   });

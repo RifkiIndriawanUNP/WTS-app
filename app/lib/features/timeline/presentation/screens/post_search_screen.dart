@@ -1,4 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/features/timeline/presentation/widgets/post_tag_chip.dart';
+import 'package:wts/features/timeline/presentation/widgets/synced_vote.dart';
+import 'package:wts/shared/widgets/motion.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/home_ui.dart';
@@ -12,6 +17,15 @@ import '../widgets/post_navigation.dart';
 import 'post_detail_screen.dart';
 import '../../domain/post_filter.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../market/presentation/market_search_results.dart';
+import '../../../profile/presentation/widgets/people_search_results.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
+import 'package:wts/shared/widgets/common_widgets.dart'
+    show EmptyMascots, EmptyState;
+
+import '../../../market/presentation/market_providers.dart';
+
 enum _Mode { suggestions, results }
 
 enum _Status { idle, tooShort, loading, ready, error }
@@ -19,13 +33,21 @@ enum _Status { idle, tooShort, loading, ready, error }
 /// Urutan tab sesuai desain.
 const List<String> _tabs = ['Semua', 'Orang', 'Postingan', 'Market'];
 
+/// Kata kunci pada "Pencarian populer" (desain #23).
+const List<String> _popularSearches = [
+  'Kisi-kisi UTS',
+  'Jual beli',
+  'Info beasiswa',
+  'Info magang',
+  'Kos dekat kampus',
+];
+
 /// Pencarian: riwayat & saran saat mengetik, lalu hasil bertab (Semua /
 /// Orang / Postingan / Market) dengan filter lengkap. Riwayat tersimpan di
 /// perangkat.
 ///
-/// Tab **Orang** (fitur profil) dan **Market** (Want to Sell) milik tim lain
-/// dan belum ada: sementara menampilkan keterangan "belum tersedia". Saat
-/// siap, isi lewat [peopleTabBuilder] / [marketTabBuilder].
+/// Tab **Orang** mencari lewat username; **Market** memakai data tab Market.
+/// Keduanya bisa diganti lewat [peopleTabBuilder] / [marketTabBuilder].
 class PostSearchScreen extends ConsumerStatefulWidget {
   const PostSearchScreen({
     super.key,
@@ -122,19 +144,6 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
   /// Boleh mencari: kata kunci cukup panjang, atau ada kategori/filter aktif.
   bool get _canRun => _query.length >= _minChars || _sel.isActive;
 
-  /// Dari "Cari berdasarkan kategori": langsung ke hasil kategori itu.
-  void _openCategory(PostTag tag) {
-    _focus.unfocus();
-    _input.clear();
-    setState(() {
-      _query = '';
-      _sel = PostFilterSelection(tagId: tag.id);
-      _mode = _Mode.results;
-      _tab = 2;
-    });
-    _run();
-  }
-
   void _submit(String raw) {
     final q = raw.trim();
     _focus.unfocus();
@@ -150,10 +159,10 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
     }
     if (q.length >= _minChars) {
       widget.history.add(q).then((h) {
-      if (mounted) {
-        setState(() => _history = h);
-      }
-    });
+        if (mounted) {
+          setState(() => _history = h);
+        }
+      });
     }
     _run();
   }
@@ -247,6 +256,9 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
         }
       });
       if (_canRun) {
+        // Dari layar riwayat pun, menerapkan filter langsung menampilkan hasil.
+        _focus.unfocus();
+        setState(() => _mode = _Mode.results);
         _run();
       } else {
         setState(() => _mode = _Mode.suggestions);
@@ -281,7 +293,7 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
   Widget build(BuildContext context) {
     final inResults = _mode == _Mode.results;
     return Scaffold(
-      backgroundColor: const Color(0xFFEEF2FF),
+      backgroundColor: Color(0xFFEEF2FF).surfaceTone,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -290,26 +302,33 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Row(
                 children: [
-                  HomeCircleButton(
-                    icon: Icons.chevron_left_rounded,
-                    iconSize: 32,
-                    tooltip: 'Kembali',
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
+                  const WtsBackButton(),
                   const SizedBox(width: 10),
-                  Expanded(child: _field()),
-                  if (inResults) ...[
-                    const SizedBox(width: 10),
-                    _FilterButton(count: _sel.activeCount, onTap: _openFilter),
-                  ],
+                  Expanded(
+                    child: Morph(
+                      tag: 'home-search',
+                      icon: Icons.search,
+                      child: _field(),
+                    ),
+                  ),
+                  // Desain #23: tombol filter juga ada di layar riwayat.
+                  const SizedBox(width: 10),
+                  Morph(
+                    tag: 'home-filter',
+                    icon: Icons.filter_alt_outlined,
+                    child: _FilterButton(
+                      count: _sel.activeCount,
+                      onTap: _openFilter,
+                    ),
+                  ),
                 ],
               ),
             ),
             Expanded(
               child: Container(
                 width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: Colors.white.surfaceTone,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -327,19 +346,16 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Colors.white.surfaceTone,
         borderRadius: BorderRadius.circular(100),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x261E3A8A),
-            blurRadius: 12,
-            offset: Offset(0, 3),
-          ),
-        ],
       ),
       child: Row(
         children: [
-          const WIcon(Icons.search_rounded, size: 26, color: Color(0xFF334155)),
+          WIcon(
+            Icons.search_rounded,
+            size: 26,
+            color: Color(0xFF334155).textTone,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: TextField(
@@ -349,8 +365,8 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
               style: HomeText.s(16),
               cursorColor: HomeColors.blue,
               decoration: InputDecoration(
-                hintText: 'Cari postingan, orang, market',
-                hintStyle: HomeText.s(15, color: HomeColors.faint),
+                hintText: 'Cari postingan, orang, atau barang',
+                hintStyle: HomeText.s(15, color: HomeColors.faint.textTone),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
@@ -369,12 +385,12 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
                 setState(() => _mode = _Mode.suggestions);
                 _focus.requestFocus();
               },
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.all(4),
                 child: WIcon(
                   Icons.cancel_outlined,
                   size: 26,
-                  color: Color(0xFF334155),
+                  color: Color(0xFF334155).textTone,
                 ),
               ),
             ),
@@ -392,8 +408,9 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
     }
     final lower = q.toLowerCase();
     final tagNames =
-        (ref.read(timelineTagsProvider).asData?.value ?? const <PostTag>[])
-            .map((t) => t.name);
+        (ref.read(timelineTagsProvider).asData?.value ?? const <PostTag>[]).map(
+          (t) => t.name,
+        );
     final out = <String>[q];
     for (final s in [..._history, ...tagNames]) {
       if (s.toLowerCase().contains(lower) &&
@@ -410,8 +427,6 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
   Widget _suggestions() {
     final list = _suggestionList();
     final empty = _input.text.trim().isEmpty;
-    final tags =
-        ref.watch(timelineTagsProvider).asData?.value ?? const <PostTag>[];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 24),
@@ -440,7 +455,7 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
                     style: HomeText.s(
                       13,
                       weight: FontWeight.w600,
-                      color: HomeColors.blue,
+                      color: HomeColors.blue.textTone,
                     ),
                   ),
                 ),
@@ -467,12 +482,12 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
                   }
                 : null,
           ),
-        if (empty && tags.isNotEmpty) ...[
+        if (empty) ...[
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
             child: Text(
-              'Cari berdasarkan kategori',
+              'Pencarian populer',
               style: HomeText.s(15, weight: FontWeight.w700),
             ),
           ),
@@ -482,27 +497,12 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
               spacing: 10,
               runSpacing: 10,
               children: [
-                for (final t in tags)
-                  HomeChoiceChip(
-                    label: t.name,
-                    selected: false,
-                    onTap: () => _openCategory(t),
-                  ),
+                for (final k in _popularSearches)
+                  _PopularChip(label: k, onTap: () => _submit(k)),
               ],
             ),
           ),
         ],
-        if (empty && list.isEmpty && tags.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 48),
-            child: Center(
-              child: Text(
-                'Ketik untuk mencari postingan, orang, atau market.',
-                textAlign: TextAlign.center,
-                style: HomeText.s(14, color: HomeColors.muted),
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -513,7 +513,7 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
     return Column(
       children: [
         _TabBar(index: _tab, onChanged: (i) => setState(() => _tab = i)),
-        const Divider(height: 1, color: Color(0xFFE9EDF6)),
+        Divider(height: 1, color: Color(0xFFE9EDF6).lineTone),
         Expanded(child: _tabBody()),
       ],
     );
@@ -521,21 +521,11 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
 
   Widget _peopleTab() =>
       widget.peopleTabBuilder?.call(context, _query) ??
-      const HomeFeaturePlaceholder(
-        icon: Icons.person_search_rounded,
-        title: 'Pencarian orang belum tersedia',
-        message:
-            'Fitur profil pengguna sedang dikerjakan tim lain. Hasilnya akan muncul di sini.',
-      );
+      PeopleSearchResults(query: _query);
 
   Widget _marketTab() =>
       widget.marketTabBuilder?.call(context, _query) ??
-      const HomeFeaturePlaceholder(
-        icon: Icons.storefront_outlined,
-        title: 'Market belum tersedia',
-        message:
-            'Fitur Want to Sell sedang dikerjakan tim lain. Barang dan jasa akan muncul di sini.',
-      );
+      MarketSearchResults(query: _query);
 
   Widget _tabBody() {
     // Orang & Market tidak bergantung pada hasil postingan.
@@ -559,6 +549,7 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
       case _Status.error:
         return _Notice(
           icon: Icons.cloud_off_rounded,
+          mascot: EmptyMascots.offline,
           title: 'Pencarian gagal',
           message: _error,
           actionLabel: 'Coba lagi',
@@ -572,15 +563,39 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
 
   Widget _sectionNote(String text) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-    child: Text(text, style: HomeText.s(13.5, color: HomeColors.muted)),
+    child: Text(
+      text,
+      style: HomeText.s(13.5, color: HomeColors.muted.textTone),
+    ),
   );
 
   Widget _allList() {
+    // Tidak ada postingan DAN tidak ada barang: satu layar kosong bermaskot
+    // (desain #112), bukan dua catatan teks.
+    final marketItems = ref.watch(marketSearchProvider(_query)).asData?.value;
+    final people = ref.watch(peopleSearchProvider(_query)).asData?.value;
+    if (_items.isEmpty && marketItems != null && people != null) {
+      if (marketItems.isEmpty && people.isEmpty) {
+        return EmptyState(
+          mascot: EmptyMascots.search,
+          title: 'Pencarian Tidak Ditemukan',
+          message: 'Coba gunakan kata kunci lain atau hapus filter yang sedang aktif.',
+          actionLabel: _sel.activeCount > 0 ? 'Hapus filter' : null,
+          outlined: true,
+          onAction: _sel.activeCount > 0
+              ? () => _setSel(const PostFilterSelection())
+              : null,
+        );
+      }
+    }
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _SectionHeader(title: 'Orang', onSeeAll: () => setState(() => _tab = 1)),
-        _sectionNote('Pencarian orang belum tersedia.'),
+        _SectionHeader(
+          title: 'Orang',
+          onSeeAll: () => setState(() => _tab = 1),
+        ),
+        PeopleSearchResults(query: _query, limit: 3),
         _SectionHeader(
           title: 'Postingan',
           onSeeAll: _items.isEmpty ? null : () => setState(() => _tab = 2),
@@ -599,7 +614,7 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
           title: 'Market',
           onSeeAll: () => setState(() => _tab = 3),
         ),
-        _sectionNote('Fitur Market (Want to Sell) belum tersedia.'),
+        MarketSearchResults(query: _query, limit: 4),
       ],
     );
   }
@@ -626,7 +641,7 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
                       style: HomeText.s(
                         14,
                         weight: FontWeight.w600,
-                        color: HomeColors.blue,
+                        color: HomeColors.blue.textTone,
                       ),
                     ),
                   ),
@@ -638,18 +653,17 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Text(
             '${_items.length}${_hasMore ? '+' : ''} postingan',
-            style: HomeText.s(14, color: HomeColors.muted),
+            style: HomeText.s(14, color: HomeColors.muted.textTone),
           ),
         ),
         if (_items.isEmpty)
           _Notice(
             icon: Icons.search_off_rounded,
+            mascot: EmptyMascots.search,
             title: _query.isEmpty
                 ? 'Belum ada postingan'
-                : 'Tidak ada hasil untuk “$_query”',
-            message: _sel.isActive
-                ? 'Coba hapus sebagian filter.'
-                : 'Coba kata kunci lain.',
+                : 'Pencarian Tidak Ditemukan',
+            message: 'Coba gunakan kata kunci lain atau hapus filter yang sedang aktif.',
             shrink: true,
           )
         else
@@ -662,7 +676,7 @@ class _PostSearchScreenState extends ConsumerState<PostSearchScreen> {
               onTagTap: (t) => openTagSearch(context, t),
             ),
             if (i < _items.length - 1)
-              const Divider(height: 1, color: Color(0xFFE9EDF6)),
+              Divider(height: 1, color: Color(0xFFE9EDF6).lineTone),
           ],
         if (_loadingMore)
           const Padding(
@@ -764,7 +778,7 @@ class _SectionHeader extends StatelessWidget {
                 style: HomeText.s(
                   14,
                   weight: FontWeight.w600,
-                  color: HomeColors.blue,
+                  color: HomeColors.blue.textTone,
                 ),
               ),
             ),
@@ -810,7 +824,7 @@ class _PostTile extends StatelessWidget {
       spans.add(
         TextSpan(
           text: text.substring(at, at + q.length),
-          style: base.copyWith(color: HomeColors.blue),
+          style: base.copyWith(color: HomeColors.blue.textTone),
         ),
       );
       i = at + q.length;
@@ -823,13 +837,13 @@ class _PostTile extends StatelessWidget {
     final parts = post.parts;
     final title = parts.title ?? parts.body;
     final ago = Fmt.ago(post.createdAt, now: DateTime.now());
-    final titleStyle = HomeText.s(17, weight: FontWeight.w700, height: 1.35);
-    final meta = HomeText.s(13, color: HomeColors.muted);
+    final titleStyle = HomeText.s(14.5, weight: FontWeight.w700, height: 1.35);
+    final meta = HomeText.s(11.5, color: HomeColors.muted.textTone);
 
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -839,23 +853,24 @@ class _PostTile extends StatelessWidget {
                 runSpacing: 6,
                 children: [
                   for (final t in post.tags)
-                    GestureDetector(
+                    PostTagChip(
+                      label: t.name,
+                      accent: TagColors.of(t.id),
                       onTap: () => onTagTap(t),
-                      child: HomePill(
-                        label: t.name,
-                        solid: detailed,
-                        fontSize: 12,
-                      ),
+                      compact: true,
                     ),
                 ],
               ),
-            if (post.tags.isNotEmpty) const SizedBox(height: 8),
+            if (post.tags.isNotEmpty) const SizedBox(height: 5),
             Text.rich(
-              TextSpan(style: titleStyle, children: _highlight(title, titleStyle)),
+              TextSpan(
+                style: titleStyle,
+                children: _highlight(title, titleStyle),
+              ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 2),
             if (detailed)
               Row(
                 children: [
@@ -867,34 +882,21 @@ class _PostTile extends StatelessWidget {
                       style: meta,
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  const WIcon(
-                    Icons.arrow_upward_rounded,
-                    size: 16,
-                    color: HomeColors.blue,
-                  ),
-                  const SizedBox(width: 2),
-                  Text(
-                    Fmt.count(post.score),
-                    style: HomeText.s(
-                      14,
-                      weight: FontWeight.w700,
-                      color: HomeColors.blue,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const WIcon(
+                  const SizedBox(width: 8),
+                  SyncedVote(post, compact: true),
+                  const SizedBox(width: 8),
+                  WIcon(
                     Icons.chat_bubble_outline_rounded,
-                    size: 16,
-                    color: HomeColors.muted,
+                    size: 14,
+                    color: HomeColors.muted.textTone,
                   ),
                   const SizedBox(width: 4),
                   Text(
                     Fmt.count(post.commentCount),
                     style: HomeText.s(
-                      14,
+                      12,
                       weight: FontWeight.w600,
-                      color: HomeColors.muted,
+                      color: HomeColors.muted.textTone,
                     ),
                   ),
                 ],
@@ -930,7 +932,10 @@ class _SuggestionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = HomeText.s(16);
+    final base = HomeText.s(
+      16,
+      weight: isHistory ? FontWeight.w600 : FontWeight.w400,
+    );
     final bold = HomeText.s(16, weight: FontWeight.w800);
     final q = query.toLowerCase();
     final matches = q.isNotEmpty && text.toLowerCase().startsWith(q);
@@ -945,14 +950,14 @@ class _SuggestionRow extends StatelessWidget {
             Container(
               width: 44,
               height: 44,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Color(0xFFEEF1F8),
+                color: Color(0xFFEEF1F8).surfaceTone,
               ),
               child: WIcon(
                 isHistory ? Icons.history_rounded : Icons.search_rounded,
                 size: 24,
-                color: const Color(0xFF5B6B8C),
+                color: Color(0xFF5B6B8C).textTone,
               ),
             ),
             const SizedBox(width: 14),
@@ -961,7 +966,10 @@ class _SuggestionRow extends StatelessWidget {
                 matches
                     ? TextSpan(
                         children: [
-                          TextSpan(text: text.substring(0, q.length), style: bold),
+                          TextSpan(
+                            text: text.substring(0, q.length),
+                            style: bold,
+                          ),
                           TextSpan(text: text.substring(q.length), style: base),
                         ],
                       )
@@ -974,21 +982,22 @@ class _SuggestionRow extends StatelessWidget {
               IconButton(
                 onPressed: onRemove,
                 tooltip: 'Hapus dari riwayat',
-                icon: const WIcon(
+                icon: WIcon(
                   Icons.close_rounded,
                   size: 20,
-                  color: HomeColors.muted,
+                  color: HomeColors.muted.textTone,
                 ),
               ),
-            IconButton(
-              onPressed: onFill,
-              tooltip: 'Isi kolom pencarian',
-              icon: const WIcon(
-                Icons.north_west_rounded,
-                size: 22,
-                color: HomeColors.blue,
+            if (!isHistory)
+              IconButton(
+                onPressed: onFill,
+                tooltip: 'Isi kolom pencarian',
+                icon: WIcon(
+                  Icons.north_west_rounded,
+                  size: 22,
+                  color: HomeColors.blue.textTone,
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -1021,8 +1030,8 @@ class _FilterButton extends StatelessWidget {
                 width: 22,
                 height: 22,
                 alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: HomeColors.blue,
+                decoration: BoxDecoration(
+                  color: HomeColors.blue.surfaceTone,
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -1030,7 +1039,7 @@ class _FilterButton extends StatelessWidget {
                   style: HomeText.s(
                     12,
                     weight: FontWeight.w800,
-                    color: Colors.white,
+                    color: Colors.white.textTone,
                   ),
                 ),
               ),
@@ -1069,8 +1078,8 @@ class _TabBar extends StatelessWidget {
                                 ? FontWeight.w700
                                 : FontWeight.w600,
                             color: i == index
-                                ? HomeColors.ink
-                                : HomeColors.muted,
+                                ? HomeColors.ink.textTone
+                                : HomeColors.muted.textTone,
                           ),
                         ),
                       ),
@@ -1078,7 +1087,8 @@ class _TabBar extends StatelessWidget {
                     Container(
                       height: 2.5,
                       margin: const EdgeInsets.symmetric(horizontal: 14),
-                      color: i == index ? HomeColors.blue : Colors.transparent,
+                      color: (i == index ? HomeColors.blue : Colors.transparent)
+                          .surfaceTone,
                     ),
                   ],
                 ),
@@ -1101,9 +1111,9 @@ class _FilterChipX extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
       decoration: BoxDecoration(
-        color: HomeColors.tint,
+        color: HomeColors.tint.surfaceTone,
         borderRadius: BorderRadius.circular(100),
-        border: Border.all(color: const Color(0xFFD5E2FB)),
+        border: Border.all(color: Color(0xFFD5E2FB).lineTone),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1111,9 +1121,13 @@ class _FilterChipX extends StatelessWidget {
           Text(label, style: HomeText.s(14, weight: FontWeight.w600)),
           InkResponse(
             onTap: onRemove,
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(6),
-              child: WIcon(Icons.close_rounded, size: 17, color: HomeColors.blue),
+              child: WIcon(
+                Icons.close_rounded,
+                size: 17,
+                color: HomeColors.blue.textTone,
+              ),
             ),
           ),
         ],
@@ -1129,6 +1143,7 @@ class _Notice extends StatelessWidget {
     this.message,
     this.actionLabel,
     this.onAction,
+    this.mascot,
     this.shrink = false,
   });
 
@@ -1137,6 +1152,9 @@ class _Notice extends StatelessWidget {
   final String? message;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// Path aset maskot; bila diisi, menggantikan ikon.
+  final String? mascot;
   final bool shrink;
 
   @override
@@ -1146,7 +1164,18 @@ class _Notice extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          WIcon(icon, size: 48, color: HomeColors.faint),
+          if (mascot != null)
+            Image.asset(
+              mascot!,
+              width: EmptyMascots.width,
+              fit: BoxFit.contain,
+              errorBuilder: (_, error, _) {
+                debugPrint('Maskot gagal dimuat: $mascot ($error)');
+                return const SizedBox.shrink();
+              },
+            )
+          else
+            WIcon(icon, size: 48, color: HomeColors.faint.textTone),
           const SizedBox(height: 12),
           Text(
             title,
@@ -1158,7 +1187,7 @@ class _Notice extends StatelessWidget {
             Text(
               message!,
               textAlign: TextAlign.center,
-              style: HomeText.s(13.5, color: HomeColors.muted),
+              style: HomeText.s(13.5, color: HomeColors.muted.textTone),
             ),
           ],
           if (onAction != null) ...[
@@ -1184,7 +1213,7 @@ class _ResultSkeleton extends StatelessWidget {
       width: w,
       height: h,
       decoration: BoxDecoration(
-        color: HomeColors.chipBg,
+        color: HomeColors.chipBg.surfaceTone,
         borderRadius: BorderRadius.circular(8),
       ),
     );
@@ -1207,6 +1236,37 @@ class _ResultSkeleton extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Chip "Pencarian populer" (desain #23): latar biru muda, garis tipis.
+class _PopularChip extends StatelessWidget {
+  const _PopularChip({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        decoration: BoxDecoration(
+          color: Color(0xFFE9EFFC).surfaceTone,
+          borderRadius: BorderRadius.circular(100),
+          border: Border.all(color: Color(0xFFCBD7F0).lineTone),
+        ),
+        child: Text(
+          label,
+          style: HomeText.s(
+            14,
+            weight: FontWeight.w600,
+            color: HomeColors.ink.textTone,
+          ),
+        ),
+      ),
     );
   }
 }

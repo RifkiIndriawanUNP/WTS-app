@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_colors.dart';
 
 /// Permukaan kaca (liquid glass): blur latar + isian gradien tembus pandang
 /// + tepi berkilau + bayangan lembut. Dasar semua kartu, tombol, dan input.
@@ -65,17 +64,6 @@ class GlassContainer extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: shadow
-            ? [
-                BoxShadow(
-                  color: (dark ? Colors.black : AppColors.navy).withValues(
-                    alpha: dark ? 0.25 : 0.08,
-                  ),
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                ),
-              ]
-            : null,
       ),
       child: CustomPaint(
         foregroundPainter: _EdgePainter(

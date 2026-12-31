@@ -8,7 +8,7 @@ import '../../data/supabase_auth_repository.dart';
 import '../../domain/account_restriction.dart';
 import '../../domain/user_profile.dart';
 
-/// Online (Supabase). Preview/tes memakai `authRepositoryProvider.overrideWithValue(FakeAuthRepository())`.
+/// Autentikasi dan profil sendiri (Supabase).
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => SupabaseAuthRepository(ref.watch(supabaseProvider)),
 );

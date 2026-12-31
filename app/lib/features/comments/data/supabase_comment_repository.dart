@@ -38,6 +38,18 @@ class SupabaseCommentRepository implements CommentRepository {
   });
 
   @override
+  Future<List<Comment>> fetchByAuthor(String username) => _guard(() async {
+    final rows = await _client
+        .from('comments_public')
+        .select(_cols)
+        .eq('author_username', username)
+        .eq('status', 'active')
+        .order('created_at', ascending: false)
+        .limit(50);
+    return rows.map(_comment).toList();
+  });
+
+  @override
   Future<Comment> setVote(String commentId, int vote) => _guard(() async {
     final uid = _uid;
     if (vote == 0) {

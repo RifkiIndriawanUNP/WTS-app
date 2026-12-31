@@ -1,6 +1,9 @@
 import 'dart:async';
-
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/swipe_segmented.dart';
+import 'package:wts/shared/widgets/wts_header.dart';
+import 'package:wts/shared/widgets/wts_fab.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +18,7 @@ import 'package:wts/features/chat/presentation/market_chat_providers.dart';
 import 'package:wts/shared/models/app_user.dart';
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 enum _Filter { all, dm, market }
 
@@ -101,73 +105,62 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
     }).toList();
   }
 
-  Widget _buildPage(
-    AsyncValue<List<ChatListItem>> async,
-    _Filter filter,
-  ) {
+  Widget _buildPage(AsyncValue<List<ChatListItem>> async, _Filter filter) {
     return async.when(
-                        loading: () => ListView.separated(
-                          physics: const NeverScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                          itemCount: 6,
-                          separatorBuilder: (context, i) =>
-                              const SizedBox(height: 16),
-                          itemBuilder: (context, i) =>
-                              const SkeletonBox(height: 56, radius: 16),
-                        ),
-                        error: (e, _) => Padding(
-                          padding: EdgeInsets.only(bottom: navSpace(context)),
-                          child: ErrorState(
-                            onRetry: () {
-                              ref.invalidate(dmConversationsProvider);
-                              ref.invalidate(marketChatsProvider);
-                            },
-                          ),
-                        ),
-                        data: (items) {
-                          final rows = _rows(items, filter);
-                          if (rows.isEmpty) {
-                            return ListView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding:
-                                  EdgeInsets.only(bottom: navFabSpace(context)),
-                              children: [
-                                const SizedBox(height: 60),
-                                _query.trim().isNotEmpty
-                                    ? const EmptyState(
-                                        icon: FeatureIcons.search,
-                                        title: 'Tidak ada hasil',
-                                        message:
-                                            'Coba kata kunci lain atau ubah filter.',
-                                      )
-                                    : const EmptyState(
-                                        icon: FeatureIcons.chat,
-                                        title: 'Belum ada percakapan',
-                                        message:
-                                            'Mulai chat dari produk di Market atau tekan tombol pensil.',
-                                      ),
-                              ],
-                            );
-                          }
-                          return ListView.separated(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.only(
-                              top: 6,
-                              bottom: navFabSpace(context, fabSize: kNavCircle),
-                            ),
-                            itemCount: rows.length,
-                            separatorBuilder: (context, i) => const Divider(
-                              height: 1,
-                              thickness: 1,
-                              color: ChatColors.line,
-                            ),
-                            itemBuilder: (context, i) => _ChatTile(
-                              item: rows[i],
-                              onTap: () => _open(rows[i]),
-                            ),
-                          );
-                        },
-                      );
+      loading: () => ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+        itemCount: 6,
+        separatorBuilder: (context, i) => const SizedBox(height: 16),
+        itemBuilder: (context, i) => const SkeletonBox(height: 56, radius: 16),
+      ),
+      error: (e, _) => Padding(
+        padding: EdgeInsets.only(bottom: navSpace(context)),
+        child: ErrorState(
+          onRetry: () {
+            ref.invalidate(dmConversationsProvider);
+            ref.invalidate(marketChatsProvider);
+          },
+        ),
+      ),
+      data: (items) {
+        final rows = _rows(items, filter);
+        if (rows.isEmpty) {
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.only(bottom: navFabSpace(context)),
+            children: [
+              const SizedBox(height: 60),
+              _query.trim().isNotEmpty
+                  ? const EmptyState(
+                      icon: FeatureIcons.search,
+                      mascot: EmptyMascots.search,
+                      title: 'Tidak ada hasil',
+                      message: 'Coba kata kunci lain atau ubah filter.',
+                    )
+                  : const EmptyState(
+                      icon: FeatureIcons.chat,
+                      mascot: EmptyMascots.noChats,
+                      title: 'Belum ada percakapan',
+                      message: 'Mulai chat dari produk di Market atau tekan tombol pensil.',
+                    ),
+            ],
+          );
+        }
+        return ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.only(
+            top: 6,
+            bottom: navFabSpace(context, fabSize: kNavCircle),
+          ),
+          itemCount: rows.length,
+          separatorBuilder: (context, i) =>
+              Divider(height: 1, thickness: 1, color: ChatColors.line.lineTone),
+          itemBuilder: (context, i) =>
+              _ChatTile(item: rows[i], onTap: () => _open(rows[i])),
+        );
+      },
+    );
   }
 
   @override
@@ -187,28 +180,28 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                   child: _searching
                       ? Padding(
                           key: const ValueKey('search'),
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                          padding: kWtsHeaderPadding,
                           child: Row(
                             children: [
                               Expanded(
                                 child: Container(
-                                  height: 52,
+                                  height: kWtsHeaderHeight,
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 16,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: Colors.white.surfaceTone,
                                     borderRadius: BorderRadius.circular(26),
                                     border: Border.all(
-                                      color: const Color(0xFFDDE3F3),
+                                      color: Color(0xFFDDE3F3).lineTone,
                                     ),
                                   ),
                                   child: Row(
                                     children: [
-                                      const AppIcon(
+                                      AppIcon(
                                         FeatureIcons.search,
                                         size: 22,
-                                        color: ChatColors.muted,
+                                        color: ChatColors.muted.textTone,
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
@@ -219,16 +212,15 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                                               TextInputAction.search,
                                           onChanged: (v) =>
                                               setState(() => _query = v),
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 13,
-                                            color: ChatColors.ink,
+                                            color: ChatColors.ink.textTone,
                                           ),
-                                          decoration:
-                                              const InputDecoration.collapsed(
+                                          decoration: InputDecoration.collapsed(
                                             hintText: 'Cari percakapan',
                                             hintStyle: TextStyle(
                                               fontSize: 13,
-                                              color: ChatColors.hint,
+                                              color: ChatColors.hint.textTone,
                                             ),
                                           ),
                                         ),
@@ -238,10 +230,9 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                                 ),
                               ),
                               const SizedBox(width: 10),
-                              ChatCircleButton(
-                                icon: FeatureIcons.close,
-                                size: 52,
-                                iconSize: 24,
+                              WtsHeaderButton(
+                                icon: Icons.close_rounded,
+                                label: 'Tutup pencarian',
                                 onTap: _closeSearch,
                               ),
                             ],
@@ -249,24 +240,18 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                         )
                       : Padding(
                           key: const ValueKey('title'),
-                          padding: const EdgeInsets.fromLTRB(24, 14, 16, 0),
+                          padding: kWtsHeaderPadding,
                           child: Row(
                             children: [
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   'Chat',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                    color: ChatColors.ink,
-                                    height: 1.1,
-                                  ),
+                                  style: wtsTitleStyle(ChatColors.ink),
                                 ),
                               ),
-                              ChatCircleButton(
-                                icon: FeatureIcons.search,
-                                size: 52,
-                                iconSize: 26,
+                              WtsHeaderButton(
+                                icon: Icons.search_rounded,
+                                label: 'Cari',
                                 onTap: _openSearch,
                               ),
                             ],
@@ -276,7 +261,7 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                 const SizedBox(height: 14),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _Segmented(
+                  child: SwipeSegmented(
                     listenable: _pages,
                     position: () => _pages.hasClients && _pages.page != null
                         ? _pages.page!
@@ -294,10 +279,15 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                   child: Container(
                     width: double.infinity,
                     clipBehavior: Clip.antiAlias,
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
+                    decoration: BoxDecoration(
+                      color: Colors.white.surfaceTone,
                       borderRadius: BorderRadius.vertical(
                         top: Radius.circular(32),
+                      ),
+                      border: Border(
+                        top: BorderSide(color: Color(0xFFE3E9F7).lineTone),
+                        left: BorderSide(color: Color(0xFFE3E9F7).lineTone),
+                        right: BorderSide(color: Color(0xFFE3E9F7).lineTone),
                       ),
                     ),
                     child: NotificationListener<UserScrollNotification>(
@@ -307,8 +297,7 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                         onPageChanged: (i) =>
                             setState(() => _filter = _Filter.values[i]),
                         children: [
-                          for (final f in _Filter.values)
-                            _buildPage(async, f),
+                          for (final f in _Filter.values) _buildPage(async, f),
                         ],
                       ),
                     ),
@@ -319,128 +308,13 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
           ),
           // FAB tulis pesan: di atas kapsul navigasi saat penuh, lalu turun
           // sejajar lingkaran (digambar MainShell) saat navigasi menyusut.
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 380),
-            curve: Curves.easeInOutCubic,
-            right: collapsed ? kNavCollapsedLeft : kNavSideGap + 4,
-            bottom: collapsed
-                ? navCircleBottom(context)
-                : navBottomGap(context) + kNavHeight + 16,
-            child: Material(
-              color: ChatColors.blue,
-              shape: const CircleBorder(),
-              elevation: 6,
-              shadowColor: ChatColors.blue.withValues(alpha: .45),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: _newDm,
-                child: const SizedBox(
-                  width: kNavCircle,
-                  height: kNavCircle,
-                  child: AppIcon(
-                    FeatureIcons.squareEdit,
-                    color: Colors.white,
-                    size: 26,
-                  ),
-                ),
-              ),
-            ),
+          WtsFab(
+            icon: FeatureIcons.squareEdit,
+            label: 'Pesan baru',
+            collapsed: collapsed,
+            onTap: _newDm,
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Segmented control: Semua | Pribadi | Market. Pil biru mengikuti posisi
-/// geser PageView (bisa pecahan saat digeser), jadi ikut bergerak mulus.
-class _Segmented extends StatelessWidget {
-  const _Segmented({
-    required this.listenable,
-    required this.position,
-    required this.labels,
-    required this.onChanged,
-  });
-
-  final Listenable listenable;
-  final double Function() position;
-  final List<String> labels;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 50,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(25),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F1E3A8A),
-            blurRadius: 14,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: LayoutBuilder(
-        builder: (context, c) {
-          final w = c.maxWidth / labels.length;
-          return ListenableBuilder(
-            listenable: listenable,
-            builder: (context, _) {
-              final pos = position().clamp(0.0, labels.length - 1.0);
-              final active = pos.round();
-              return Stack(
-                children: [
-                  Positioned(
-                    left: w * pos,
-                    top: 0,
-                    bottom: 0,
-                    width: w,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: ChatColors.segBlue,
-                        borderRadius: BorderRadius.circular(22),
-                        boxShadow: [
-                          BoxShadow(
-                            color: ChatColors.segBlue.withValues(alpha: .35),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (var i = 0; i < labels.length; i++)
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onChanged(i),
-                            child: Center(
-                              child: Text(
-                                labels[i],
-                                style: TextStyle(
-                                  fontFamily: kChatFont,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: i == active
-                                      ? Colors.white
-                                      : ChatColors.ink,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          );
-        },
       ),
     );
   }
@@ -482,10 +356,10 @@ class _ChatTile extends StatelessWidget {
                           item.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
-                            color: ChatColors.ink,
+                            color: ChatColors.ink.textTone,
                           ),
                         ),
                       ),
@@ -495,7 +369,11 @@ class _ChatTile extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
-                          color: unread ? ChatColors.blue : ChatColors.muted,
+                          color:
+                              (unread
+                                      ? ChatColors.blue.textTone
+                                      : ChatColors.muted.textTone)
+                                  .textTone,
                         ),
                       ),
                     ],
@@ -540,9 +418,13 @@ class _ChatTile extends StatelessWidget {
                             fontWeight: unread && !item.typing
                                 ? FontWeight.w700
                                 : FontWeight.w400,
-                            color: item.typing
-                                ? ChatColors.blue
-                                : (unread ? ChatColors.ink : ChatColors.text2),
+                            color:
+                                (item.typing
+                                        ? ChatColors.blue.textTone
+                                        : (unread
+                                              ? ChatColors.ink.textTone
+                                              : ChatColors.text2.textTone))
+                                    .textTone,
                           ),
                         ),
                       ),
@@ -554,13 +436,13 @@ class _ChatTile extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 7),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: ChatColors.segBlue,
+                            color: ChatColors.segBlue.surfaceTone,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
                             item.unread > 99 ? '99+' : '${item.unread}',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: Colors.white.textTone,
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               height: 1.1,
@@ -573,8 +455,8 @@ class _ChatTile extends StatelessWidget {
                           FeatureIcons.checkAll,
                           size: 20,
                           color: item.lastRead
-                              ? ChatColors.blue
-                              : const Color(0xFF7C879B),
+                              ? ChatColors.blue.textTone
+                              : Color(0xFF7C879B).textTone,
                         ),
                       ],
                     ],
@@ -685,41 +567,42 @@ class _ContactPickerSheetState extends ConsumerState<_ContactPickerSheet> {
                   child: Column(
                     children: [
                       for (final u in users)
-                                    InkWell(
-                                      onTap: () => Navigator.of(context).pop(u.id),
-                                      borderRadius: BorderRadius.circular(16),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                        child: Row(
-                                          children: [
-                                            ChatAvatar(user: u, size: 44),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    u.name,
-                                                    style: const TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight: FontWeight.w800,
-                                                      color: ChatColors.ink,
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    '@${u.username}',
-                                                    style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      color: ChatColors.muted,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
+                        InkWell(
+                          onTap: () => Navigator.of(context).pop(u.id),
+                          borderRadius: BorderRadius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              children: [
+                                ChatAvatar(user: u, size: 44),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        u.name,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
+                                          color: ChatColors.ink,
                                         ),
                                       ),
-                                    ),
+                                      Text(
+                                        '@${u.username}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: ChatColors.muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),

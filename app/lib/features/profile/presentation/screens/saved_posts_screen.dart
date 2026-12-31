@@ -1,6 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/features/timeline/presentation/widgets/post_tag_chip.dart';
+import 'package:wts/features/timeline/presentation/widgets/synced_vote.dart';
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/utils/format.dart';
 import '../../../timeline/data/post_repository.dart';
 import '../../../timeline/domain/post.dart';
 import '../../../timeline/presentation/providers/feed_providers.dart';
@@ -8,6 +13,11 @@ import '../../../timeline/presentation/screens/post_detail_screen.dart';
 import '../widgets/profile_content.dart';
 import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
+import 'package:go_router/go_router.dart';
+import 'package:wts/shared/widgets/common_widgets.dart' show EmptyMascots;
 
 /// Postingan yang disimpan. Dibuka dari kartu "Tersimpan" di profil (satu-satunya
 /// pintu; sebelumnya tab Saved). Logika muat/simpan sama dengan tab Saved lama.
@@ -19,7 +29,7 @@ class SavedPostsScreen extends ConsumerStatefulWidget {
 }
 
 class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
-  static const Color _headerBg = Color(0xFFDFE8F9);
+  static const Color _headerBg = Colors.white;
 
   final ScrollController _scroll = ScrollController();
   final TextEditingController _query = TextEditingController();
@@ -32,6 +42,7 @@ class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
 
   String? _tag; // null = Semua
   bool _searching = false;
+  bool _newestFirst = true;
 
   @override
   void initState() {
@@ -59,7 +70,7 @@ class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
   void _snack(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(glassSnackBar(message));
   }
 
   /// Muat halaman berikutnya ([reset] = dari awal). Halaman lanjutan hanya
@@ -189,6 +200,21 @@ class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
     ];
   }
 
+  int _countOf(String? tag) =>
+      _items.where((p) => tag == null || _tagOf(p) == tag).length;
+
+  String _savedLabel(Post p) {
+    final now = DateTime.now();
+    final d = DateTime(now.year, now.month, now.day)
+        .difference(
+          DateTime(p.createdAt.year, p.createdAt.month, p.createdAt.day),
+        )
+        .inDays;
+    if (d <= 0) return 'Disimpan hari ini';
+    if (d == 1) return 'Disimpan kemarin';
+    return 'Disimpan $d hari lalu';
+  }
+
   @override
   Widget build(BuildContext context) {
     return ProfileScaffold(
@@ -208,8 +234,8 @@ class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
       body: Column(
         children: [
           Container(
-            color: _headerBg,
-            padding: const EdgeInsets.fromLTRB(16, 4, 0, 14),
+            color: _headerBg.surfaceTone,
+            padding: const EdgeInsets.fromLTRB(16, 4, 0, 10),
             child: Column(
               children: [
                 if (_searching)
@@ -222,10 +248,10 @@ class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
                       style: pjs(15, w: FontWeight.w600),
                       decoration: InputDecoration(
                         hintText: 'Cari di postingan tersimpan',
-                        hintStyle: pjs(15, color: PC.muted),
+                        hintStyle: pjs(15, color: PC.muted.textTone),
                         isDense: true,
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: Color(0xFFF1F5F9).surfaceTone,
                         prefixIcon: const WIcon(Icons.search_rounded, size: 20),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(100),
@@ -235,18 +261,22 @@ class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
                     ),
                   ),
                 SizedBox(
-                  height: 42,
+                  height: 46,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
                       _FilterChip(
-                        label: 'Semua',
+                        label: 'Semua (${_countOf(null)})',
+                        icon: Icons.auto_awesome_rounded,
                         selected: _tag == null,
                         onTap: () => setState(() => _tag = null),
                       ),
                       for (final t in _tagChoices)
                         _FilterChip(
-                          label: t,
+                          label: '$t (${_countOf(t)})',
+                          icon: t.toLowerCase().contains('kisi')
+                              ? Icons.menu_book_outlined
+                              : Icons.chat_bubble_outline_rounded,
                           selected: _tag == t,
                           onTap: () => setState(() => _tag = t),
                         ),
@@ -273,73 +303,85 @@ class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
       );
     }
     if (_loading && _items.isEmpty) {
-      return const Center(child: CircularProgressIndicator(strokeWidth: 2.4));
+      return Skeleton.list();
     }
     if (_items.isEmpty) {
-      return const ProfileNotice(
+      return ProfileNotice(
         icon: Icons.bookmark_border_rounded,
-        title: 'Belum ada yang disimpan',
-        message: 'Ketuk ikon simpan pada postingan untuk menyimpannya di sini.',
+        mascot: EmptyMascots.noSaved,
+        title: 'Belum Ada\nPostingan yang Disimpan',
+        message: 'Saatnya simpan postingan menarik dan lihat kembali nanti!',
+        actionLabel: 'Jelajahi postingan',
+        onAction: () => context.go('/home'),
       );
     }
-    final visible = _visible;
+    var visible = _visible;
+    if (!_newestFirst) visible = visible.reversed.toList();
     return Container(
-      color: Colors.white,
+      color: Colors.white.surfaceTone,
       child: ListView(
         controller: _scroll,
         padding: const EdgeInsets.only(bottom: 24),
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: InfoBanner(
-              child: Text.rich(
-                TextSpan(
-                  style: pjs(13, color: PC.bannerText, height: 1.4),
-                  children: [
-                    const TextSpan(
-                      text: 'Hanya postingan. Barang yang kamu love ada di ',
-                    ),
-                    TextSpan(
-                      text: 'Market › Favorit',
-                      style: pjs(
-                        13,
-                        w: FontWeight.w800,
-                        color: PC.bannerText,
-                        height: 1.4,
-                      ),
-                    ),
-                    const TextSpan(text: '.'),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 18, 24, 10),
+            padding: const EdgeInsets.fromLTRB(22, 8, 22, 12),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     '${visible.length} postingan',
-                    style: pjs(13.5, color: PC.muted),
+                    style: pjs(14, color: PC.muted.textTone),
                   ),
                 ),
-                Text('Terbaru disimpan', style: pjs(13.5, color: PC.muted)),
+                GestureDetector(
+                  onTap: () => setState(() => _newestFirst = !_newestFirst),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      WIcon(
+                        Icons.sort_rounded,
+                        size: 18,
+                        color: PC.ink.textTone,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _newestFirst ? 'Terbaru disimpan' : 'Terlama disimpan',
+                        style: pjs(
+                          14,
+                          w: FontWeight.w600,
+                          color: PC.ink.textTone,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      WIcon(
+                        _newestFirst
+                            ? Icons.arrow_downward_rounded
+                            : Icons.arrow_upward_rounded,
+                        size: 16,
+                        color: PC.ink.textTone,
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
           if (visible.isEmpty)
             const ProfileNotice(
               icon: Icons.search_off_rounded,
-              title: 'Tidak ada hasil',
-              message: 'Coba kata kunci atau kategori lain.',
+              mascot: EmptyMascots.search,
+              title: 'Pencarian Tidak Ditemukan',
+              message: 'Coba gunakan kata kunci lain atau hapus filter yang sedang aktif.',
             ),
           for (final p in visible)
-            ProfilePostRow(
-              post: p,
-              showAuthor: true,
-              onTap: () => _open(p),
-              onUnsave: () => _unsave(p),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: _SavedCard(
+                post: p,
+                savedLabel: _savedLabel(p),
+                onTap: () => _open(p),
+                onUnsave: () => _unsave(p),
+              ),
             ),
           if (_loading)
             const Padding(
@@ -359,14 +401,179 @@ class _SavedPostsScreenState extends ConsumerState<SavedPostsScreen> {
   }
 }
 
+class _SavedCard extends StatelessWidget {
+  const _SavedCard({
+    required this.post,
+    required this.savedLabel,
+    required this.onTap,
+    required this.onUnsave,
+  });
+
+  final Post post;
+  final String savedLabel;
+  final VoidCallback onTap;
+  final VoidCallback onUnsave;
+
+  @override
+  Widget build(BuildContext context) {
+    final tag = post.tags.isEmpty ? null : post.tags.first.name;
+    final anon = post.isAnonymous;
+    final author = anon ? 'Anonim' : (post.authorUsername ?? 'Pengguna');
+    final headline = postHeadline(post);
+    final excerpt = post.parts.title == null
+        ? ''
+        : post.parts.body.replaceAll('\n', ' ').trim();
+    return Material(
+      color: Colors.white.surfaceTone,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: Color(0xFFD9E0EE).lineTone),
+      ),
+      child: InkWell(
+        customBorder: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+        ),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (tag != null)
+                    PostTagChip(
+                      label: tag,
+                      accent: TagColors.of(post.tags.first.id),
+                    ),
+                  const Spacer(),
+                  GestureDetector(
+                    onTap: onUnsave,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: EdgeInsets.all(4),
+                      child: WIcon(
+                        Icons.bookmark_rounded,
+                        size: 26,
+                        color: PC.primary.textTone,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Color(0xFFE0E7FF).surfaceTone,
+                      shape: BoxShape.circle,
+                    ),
+                    child: anon
+                        ? WIcon(
+                            Icons.shield_outlined,
+                            size: 18,
+                            color: PC.muted.textTone,
+                          )
+                        : Text(
+                            author.substring(0, 1).toUpperCase(),
+                            style: pjs(
+                              14,
+                              w: FontWeight.w800,
+                              color: PC.primary.textTone,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: pjs(15, w: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    ' · ${Fmt.ago(post.createdAt)}',
+                    style: pjs(13.5, color: PC.muted.textTone),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                headline,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: pjs(18, w: FontWeight.w800, height: 1.3),
+              ),
+              if (excerpt.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  excerpt,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: pjs(14.5, color: PC.muted.textTone, height: 1.4),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Divider(height: 1, color: Color(0xFFE5E9F2).lineTone),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  SyncedVote(post),
+                  const SizedBox(width: 12),
+                  WIcon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: 18,
+                    color: PC.muted.textTone,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '${post.commentCount} komentar',
+                    style: pjs(13.5, color: PC.muted.textTone),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Color(0xFFF1F5F9).surfaceTone,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      savedLabel,
+                      style: pjs(
+                        12.5,
+                        w: FontWeight.w600,
+                        color: PC.muted.textTone,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FilterChip extends StatelessWidget {
   const _FilterChip({
     required this.label,
+    required this.icon,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
+  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
@@ -379,24 +586,35 @@ class _FilterChip extends StatelessWidget {
         selected: selected,
         label: label,
         child: Material(
-          color: selected ? PC.ink : Colors.white,
-          shape: StadiumBorder(
-            side: BorderSide(color: selected ? PC.ink : const Color(0xFFCBD5E1)),
-          ),
+          color: (selected ? PC.primary : const Color(0xFFEEF2FF)).surfaceTone,
+          shape: const StadiumBorder(),
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: onTap,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
-              child: Center(
-                child: Text(
-                  label,
-                  style: pjs(
-                    14.5,
-                    w: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? Colors.white : PC.ink,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  WIcon(
+                    icon,
+                    size: 18,
+                    color: selected
+                        ? Colors.white.textTone
+                        : PC.primary.textTone,
                   ),
-                ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: pjs(
+                      15,
+                      w: FontWeight.w700,
+                      color: selected
+                          ? Colors.white.textTone
+                          : PC.primary.textTone,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

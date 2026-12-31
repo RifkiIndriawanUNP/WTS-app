@@ -1,17 +1,21 @@
+import 'package:wts/core/theme/dark_palette.dart';
+
 import 'dart:io';
 
+import 'package:wts/shared/widgets/liquid_glass.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../core/theme/home_ui.dart';
 import '../../domain/post.dart';
 
-/// Batas rasio gambar di kartu: paling tinggi 4:5, paling pendek 16:9.
+import 'package:wts/core/l10n/tr_text.dart';
+
 const double kMinImageAspect = 4 / 5;
 const double kMaxImageAspect = 16 / 9;
 
-/// Rasio cadangan (gambar contoh / ukuran belum diketahui).
-const double kFallbackImageAspect = 16 / 10;
+/// Rasio cadangan mendekati gambar referensi (~1.08).
+const double kFallbackImageAspect = 1.08;
 
 ImageProvider? _providerFor(PostImage image, {bool thumb = false}) {
   final path = thumb ? (image.thumbPath ?? image.path) : image.path;
@@ -24,8 +28,6 @@ ImageProvider? _providerFor(PostImage image, {bool thumb = false}) {
   return FileImage(File(path));
 }
 
-/// Satu gambar postingan. Tanpa path = gambar contoh (gradien + ikon gambar).
-/// Path http = jaringan; path lain = file lokal (Android) / blob (web).
 class PostImageView extends StatelessWidget {
   const PostImageView({
     super.key,
@@ -57,9 +59,6 @@ class PostImageView extends StatelessWidget {
 
 final Map<String, double> _aspectCache = <String, double>{};
 
-/// Rasio asli gambar (lebar/tinggi). Memakai width/height dari model bila ada;
-/// bila tidak, dibaca dari gambarnya sendiri. Mengembalikan null saat belum
-/// diketahui.
 class _AspectResolver extends StatefulWidget {
   const _AspectResolver({required this.image, required this.builder});
 
@@ -141,19 +140,22 @@ class _AspectResolverState extends State<_AspectResolver> {
   Widget build(BuildContext context) => widget.builder(context, _aspect);
 }
 
-/// Galeri di kartu. Tinggi mengikuti rasio foto pertama (dibatasi 4:5 sampai
-/// 16:9). Beberapa gambar bisa digeser, dengan penanda "1/3" dan titik.
-/// Ketuk gambar untuk membuka penampil layar penuh (ukuran asli).
 class PostImageGallery extends StatefulWidget {
   const PostImageGallery({
     super.key,
     required this.images,
     this.onTap,
+    this.onLongPress,
+    this.borderRadius = 14,
     this.preferThumb = false,
   });
 
+  /// Gambar ditahan: indeks, posisi di layar, dan rasio asli gambar.
+  final void Function(int index, Rect rect, double aspect)? onLongPress;
+
   final List<PostImage> images;
   final ValueChanged<int>? onTap;
+  final double borderRadius;
   final bool preferThumb;
 
   @override
@@ -181,75 +183,91 @@ class _PostImageGalleryState extends State<PostImageGallery> {
           kMinImageAspect,
           kMaxImageAspect,
         );
-        return AspectRatio(
-          aspectRatio: aspect,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              PageView.builder(
-                controller: _controller,
-                itemCount: count,
-                onPageChanged: (i) => setState(() => _index = i),
-                itemBuilder: (context, i) => GestureDetector(
-                  onTap: widget.onTap == null ? null : () => widget.onTap!(i),
-                  child: PostImageView(
-                    image: widget.images[i],
-                    preferThumb: widget.preferThumb,
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(widget.borderRadius),
+          child: AspectRatio(
+            aspectRatio: aspect,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PageView.builder(
+                  controller: _controller,
+                  itemCount: count,
+                  onPageChanged: (i) => setState(() => _index = i),
+                  itemBuilder: (context, i) => Builder(
+                    builder: (page) => GestureDetector(
+                      onTap: widget.onTap == null
+                          ? null
+                          : () => widget.onTap!(i),
+                      onLongPress: widget.onLongPress == null
+                          ? null
+                          : () {
+                              final rect = HomeAnchor.rectOf(page);
+                              if (rect == null) return;
+                              final img = widget.images[i];
+                              final w = img.width, h = img.height;
+                              widget.onLongPress!(
+                                i,
+                                rect,
+                                w != null && h != null && h > 0
+                                    ? w / h
+                                    : _aspectCache[img.path] ?? aspect,
+                              );
+                            },
+                      child: PostImageView(
+                        image: widget.images[i],
+                        preferThumb: widget.preferThumb,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              if (count > 1) ...[
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: IgnorePointer(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF475569).withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(100),
-                      ),
-                      child: Text(
-                        '${_index + 1}/$count',
-                        style: HomeText.s(
-                          12,
-                          weight: FontWeight.w600,
-                          color: Colors.white,
+                if (count > 1) ...[
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF334155)
+                              .withValues(alpha: 0.1)
+                              .surfaceTone,
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                        child: Text(
+                          '${_index + 1}/$count',
+                          style: HomeText.s(
+                            12,
+                            weight: FontWeight.w600,
+                            color: Colors.white.textTone,
+                            height: 1.15,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                Positioned(
-                  bottom: 12,
-                  left: 0,
-                  right: 0,
-                  child: IgnorePointer(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (var i = 0; i < count; i++)
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            width: i == _index ? 24 : 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(
-                                alpha: i == _index ? 0.95 : 0.6,
-                              ),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                      ],
+                  Positioned(
+                    bottom: 12,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: LiquidGlassDots(
+                          count: count,
+                          currentIndex: _index,
+                          dotSize: 4, // bawaan 6
+                          activeWidth: 12, // bawaan 20
+                          gap: 4, // bawaan 6
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         );
       },

@@ -8,8 +8,7 @@ import 'package:wts/features/chat/domain/market_chat.dart';
 import 'package:wts/features/chat/domain/market_chat_repository.dart';
 import 'package:wts/features/market/presentation/market_providers.dart';
 
-/// Online (Supabase). Preview memakai override berisi FakeMarketChatRepository
-/// (lihat lib/main_preview.dart dan preview chat/market).
+/// Chat market (Supabase).
 ///
 /// Dibangun ulang saat akun berganti supaya data akun lama tidak terbawa.
 /// Setelah aksi yang mengubah status produk, cache Market disegarkan.

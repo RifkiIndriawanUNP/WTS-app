@@ -7,7 +7,7 @@ enum PostSort {
   newest('Terbaru'),
   hot('Terpopuler'),
   top('Teratas'),
-  mostCommented('Paling banyak komentar'),
+  mostCommented('Paling ramai'),
   endingSoon('Segera berakhir');
 
   const PostSort(this.label);

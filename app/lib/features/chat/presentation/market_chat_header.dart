@@ -2,20 +2,38 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
 import 'package:wts/features/chat/domain/chat_models.dart';
 import 'package:wts/features/chat/domain/market_chat.dart';
 import 'package:wts/features/chat/presentation/chat_ui.dart';
-import 'package:wts/features/chat/presentation/market_chat_widgets.dart';
 import 'package:wts/features/market/domain/product.dart';
 import 'package:wts/shared/widgets/product_image.dart';
 
-/// Nama berkas maskot (taruh di assets/images/).
-const List<String> kStageMascots = [
-  'assets/images/maskot_sepakat.png',
-  'assets/images/maskot-berangkat.png',
-  'assets/images/maskot-sampai.png',
-  'assets/images/maskot-diterima.png',
+/// Berkas maskot tiap tahap di assets/images/. Dicoba berurutan sampai ada
+/// yang termuat; cadangan terakhir tetap maskot, bukan ikon.
+const List<List<String>> kStageMascots = [
+  ['assets/images/maskot-sepakat.png', 'assets/images/maskot_sepakat.png'],
+  ['assets/images/maskot-berangkat.png', 'assets/images/maskot_berangkat.png'],
+  ['assets/images/maskot-sampai.png', 'assets/images/maskot_sampai.png'],
+  ['assets/images/maskot-diterima.png', 'assets/images/maskot_diterima.png'],
 ];
+const String _kFallbackMascot = 'assets/images/mascot_transaksi_kosong.webp';
+
+Widget _mascotImage(List<String> paths, int cacheWidth, [int i = 0]) {
+  final path = i < paths.length ? paths[i] : _kFallbackMascot;
+  return Image.asset(
+    path,
+    fit: BoxFit.contain,
+    cacheWidth: cacheWidth,
+    gaplessPlayback: true,
+    errorBuilder: (_, error, _) {
+      debugPrint('Maskot gagal dimuat: $path ($error)');
+      return i < paths.length
+          ? _mascotImage(paths, cacheWidth, i + 1)
+          : const SizedBox.shrink();
+    },
+  );
+}
 const List<String> kStageLabels = ['Sepakat', 'Berangkat', 'Sampai', 'Terjual'];
 
 /// Posisi transaksi: tahap aktif (0-3, 4 = semua selesai) dan isian tiap tahap
@@ -79,9 +97,9 @@ class _RingPainter extends CustomPainter {
     const stroke = 2.5;
     final c = size.center(Offset.zero);
     final r = size.width / 2 - stroke / 2;
-    final fill = Paint()..color = _grayFill;
+    final fill = Paint()..color = _grayFill.surfaceTone;
     final line = Paint()
-      ..color = _grayLine
+      ..color = _grayLine.lineTone
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke;
     canvas.drawCircle(c, r, fill);
@@ -89,7 +107,7 @@ class _RingPainter extends CustomPainter {
     if (fraction <= 0) return;
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, size.width * fraction, size.height));
-    canvas.drawCircle(c, r, Paint()..color = _blueFill);
+    canvas.drawCircle(c, r, Paint()..color = _blueFill.surfaceTone);
     canvas.drawCircle(
       c,
       r,
@@ -102,7 +120,7 @@ class _RingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RingPainter old) => old.fraction != fraction;
+  bool shouldRepaint(_RingPainter old) => true; // warna ikut tema
 }
 
 const ColorFilter _gray = ColorFilter.matrix(<double>[
@@ -129,12 +147,9 @@ class StageMascot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget img = Image.asset(
-      kStageMascots[stage],
-      fit: BoxFit.contain,
-      errorBuilder: (_, _, _) =>
-          const Icon(Icons.local_shipping_outlined, color: ChatColors.hint),
-    );
+    final cacheWidth =
+        (size * MediaQuery.devicePixelRatioOf(context)).round();
+    Widget img = _mascotImage(kStageMascots[stage], cacheWidth);
     if (fraction <= 0) img = ColorFiltered(colorFilter: _gray, child: img);
     return GestureDetector(
       onTap: onTap,
@@ -144,7 +159,7 @@ class StageMascot extends StatelessWidget {
         height: size,
         child: CustomPaint(
           painter: _RingPainter(fraction),
-          child: Padding(padding: EdgeInsets.all(size * 0.16), child: img),
+          child: Padding(padding: EdgeInsets.all(size * 0.09), child: img),
         ),
       ),
     );
@@ -161,7 +176,11 @@ class DealHeader extends StatelessWidget {
     required this.onToggle,
     required this.onProduct,
     required this.onStageTap,
+    this.mascotKey,
   });
+
+  /// Posisi maskot di header: tujuan animasi saat kartu aksi diperkecil.
+  final Key? mascotKey;
 
   final Product? product;
   final MarketChat chat;
@@ -182,11 +201,14 @@ class DealHeader extends StatelessWidget {
 
     Widget trailing;
     if (st.showMascot && !cancelled) {
-      trailing = StageMascot(
-        stage: st.shown,
-        fraction: st.current > 3 ? 1 : st.fractions[st.shown],
-        size: 58,
-        onTap: () => onStageTap(st.shown),
+      trailing = KeyedSubtree(
+        key: mascotKey,
+        child: StageMascot(
+          stage: st.shown,
+          fraction: st.current > 3 ? 1 : st.fractions[st.shown],
+          size: 70,
+          onTap: () => onStageTap(st.shown),
+        ),
       );
     } else {
       final tone = cancelled ? ChatTone.muted : ChatTone.warning;
@@ -297,149 +319,101 @@ class _Steps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const size = 46.0;
-    return Column(
-      children: [
-        Stack(
-          children: [
-            Positioned(
-              left: 0,
-              right: 0,
-              top: size / 2 - 1,
-              child: LayoutBuilder(
-                builder: (_, box) => Padding(
-                  padding: EdgeInsets.symmetric(horizontal: box.maxWidth / 8),
-                  child: Container(height: 2, color: const Color(0xFFDDE2EE)),
-                ),
-              ),
+    return StageStepper(
+      fractions: stage.fractions,
+      onTap: onTap,
+      label: (i) => Column(
+        children: [
+          Text(
+            kStageLabels[i],
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight:
+                  i == stage.shown ? FontWeight.w800 : FontWeight.w500,
+              color: i <= stage.current && stage.fractions[i] > 0
+                  ? ChatColors.ink
+                  : ChatColors.hint,
             ),
-            Row(
-              children: [
-                for (var i = 0; i < 4; i++)
-                  Expanded(
-                    child: Center(
-                      child: StageMascot(
-                        stage: i,
-                        fraction: stage.fractions[i],
-                        size: size,
-                        onTap: () => onTap(i),
-                      ),
-                    ),
-                  ),
-              ],
+          ),
+          if (stage.sub(i) != null && i == stage.shown)
+            Text(
+              stage.sub(i)!,
+              style: const TextStyle(fontSize: 11, color: ChatColors.muted),
             ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            for (var i = 0; i < 4; i++)
-              Expanded(
-                child: Column(
-                  children: [
-                    Text(
-                      kStageLabels[i],
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight:
-                            i == stage.shown ? FontWeight.w800 : FontWeight.w500,
-                        color: i <= stage.current && stage.fractions[i] > 0
-                            ? ChatColors.ink
-                            : ChatColors.hint,
-                      ),
-                    ),
-                    if (stage.sub(i) != null && i == stage.shown)
-                      Text(
-                        stage.sub(i)!,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          color: ChatColors.muted,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// Kartu aksi yang bisa diperkecil; animasinya mengecil ke kanan atas, ke arah
-/// maskot tahap aktif.
-class MinimizableCard extends StatelessWidget {
-  const MinimizableCard({
+/// Empat lingkaran maskot bergaris penghubung. Dipakai di chat market dan
+/// halaman Transaksi; ukuran lingkaran mengikuti lebar kartu.
+class StageStepper extends StatelessWidget {
+  const StageStepper({
     super.key,
-    required this.open,
-    required this.onMinimize,
-    required this.child,
+    required this.fractions,
+    required this.label,
+    this.onTap,
   });
 
-  final bool open;
-  final VoidCallback onMinimize;
-  final Widget child;
+  final List<double> fractions;
+  final Widget Function(int index) label;
+  final ValueChanged<int>? onTap;
 
   @override
   Widget build(BuildContext context) {
-    const d = Duration(milliseconds: 280);
-    final maxH = MediaQuery.sizeOf(context).height * 0.42;
-    return IgnorePointer(
-      ignoring: !open,
-      child: ClipRect(
-        child: AnimatedAlign(
-          duration: d,
-          curve: Curves.easeInOutCubic,
-          alignment: Alignment.topRight,
-          heightFactor: open ? 1 : 0,
-          child: AnimatedScale(
-            duration: d,
-            curve: Curves.easeInOutCubic,
-            alignment: Alignment.topRight,
-            scale: open ? 1 : 0.15,
-            child: AnimatedOpacity(
-              duration: d,
-              opacity: open ? 1 : 0,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxH),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+    return LayoutBuilder(
+      builder: (context, box) {
+        final col = box.maxWidth / 4;
+        final size = (col - 6).clamp(44.0, 76.0).toDouble();
+        return Column(
+          children: [
+            SizedBox(
+              height: size,
+              child: Stack(
+                children: [
+                  for (var i = 0; i < 3; i++)
+                    Positioned(
+                      left: col * i + (col + size) / 2,
+                      width: (col - size).clamp(0.0, col).toDouble(),
+                      top: size / 2 - 1.5,
+                      height: 3,
+                      child: ColoredBox(
+                        color: fractions[i] >= 1
+                            ? ChatColors.blue
+                            : const Color(0xFFDDE2EE).lineTone,
+                      ),
+                    ),
+                  Row(
                     children: [
-                      GestureDetector(
-                        onTap: onMinimize,
-                        behavior: HitTestBehavior.opaque,
-                        child: const Padding(
-                          padding: EdgeInsets.fromLTRB(12, 6, 4, 2),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Perkecil',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: ChatColors.muted,
-                                ),
-                              ),
-                              Icon(
-                                Icons.keyboard_arrow_up_rounded,
-                                size: 18,
-                                color: ChatColors.muted,
-                              ),
-                            ],
+                      for (var i = 0; i < 4; i++)
+                        Expanded(
+                          child: Center(
+                            child: StageMascot(
+                              stage: i,
+                              fraction: fractions[i],
+                              size: size,
+                              onTap:
+                                  onTap == null ? null : () => onTap!(i),
+                            ),
                           ),
                         ),
-                      ),
-                      child,
                     ],
                   ),
-                ),
+                ],
               ),
             ),
-          ),
-        ),
-      ),
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < 4; i++)
+                  Expanded(child: Center(child: label(i))),
+              ],
+            ),
+          ],
+        );
+      },
     );
   }
 }

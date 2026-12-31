@@ -1,16 +1,21 @@
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/hold_menu.dart';
+import 'package:wts/shared/widgets/linkified_text.dart';
+import 'package:wts/shared/widgets/glass_surface.dart';
+
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_linkify/flutter_linkify.dart';
 import 'package:wts/core/utils/format.dart';
 import 'package:wts/features/chat/domain/chat_models.dart';
-import 'package:wts/features/chat/presentation/chat_image_providers.dart';
 import 'package:wts/features/chat/presentation/chat_ui.dart';
 import 'package:wts/features/chat/presentation/link_utils.dart';
 import 'package:wts/shared/models/app_user.dart';
 import 'package:wts/shared/widgets/app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
+import 'package:wts/features/chat/presentation/chat_image_providers.dart';
 import 'package:wts/shared/widgets/simple_image_viewer.dart';
 
 // ------------------------------------------------------------------ daftar
@@ -23,7 +28,12 @@ class ChatListView extends StatefulWidget {
     required this.children,
     required this.changeToken,
     this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 16),
+    this.buildAll = false,
   });
+
+  /// Bangun semua item sekaligus, supaya item di luar layar tetap punya posisi
+  /// (dibutuhkan animasi kartu aksi di chat market).
+  final bool buildAll;
 
   final List<Widget> children;
   final Object changeToken;
@@ -72,6 +82,17 @@ class _ChatListViewState extends State<ChatListView> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.buildAll) {
+      return SingleChildScrollView(
+        controller: _controller,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: widget.padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: widget.children,
+        ),
+      );
+    }
     return ListView(
       controller: _controller,
       padding: widget.padding,
@@ -94,22 +115,15 @@ class DayChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Colors.white.surfaceTone,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x0F1E3A8A),
-                blurRadius: 8,
-                offset: Offset(0, 2),
-              ),
-            ],
           ),
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: ChatColors.ink,
+              color: ChatColors.ink.textTone,
             ),
           ),
         ),
@@ -146,7 +160,11 @@ class ReplyDraft {
 
 /// Pratinjau balasan di atas kolom ketik.
 class ReplyPreviewBar extends StatelessWidget {
-  const ReplyPreviewBar({super.key, required this.draft, required this.onClose});
+  const ReplyPreviewBar({
+    super.key,
+    required this.draft,
+    required this.onClose,
+  });
 
   final ReplyDraft draft;
   final VoidCallback onClose;
@@ -157,7 +175,7 @@ class ReplyPreviewBar extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
       decoration: BoxDecoration(
-        color: ChatColors.blueSoft,
+        color: ChatColors.blueSoft.surfaceTone,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
@@ -166,7 +184,7 @@ class ReplyPreviewBar extends StatelessWidget {
             width: 3,
             height: 34,
             decoration: BoxDecoration(
-              color: ChatColors.blue,
+              color: ChatColors.blue.surfaceTone,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -177,19 +195,19 @@ class ReplyPreviewBar extends StatelessWidget {
               children: [
                 Text(
                   draft.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: ChatColors.blue,
+                    color: ChatColors.blue.textTone,
                   ),
                 ),
                 Text(
                   draft.text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: ChatColors.text2,
+                    color: ChatColors.text2.textTone,
                   ),
                 ),
               ],
@@ -198,7 +216,7 @@ class ReplyPreviewBar extends StatelessWidget {
           IconButton(
             onPressed: onClose,
             icon: const AppIcon(FeatureIcons.close, size: 18),
-            color: ChatColors.muted,
+            color: ChatColors.muted.textTone,
             visualDensity: VisualDensity.compact,
           ),
         ],
@@ -215,6 +233,38 @@ Future<String?> showMessageActions(
   bool canReport = false,
   bool canModerate = false,
 }) {
+  final held = HoldSnapshot.take();
+  if (held != null) {
+    return showHoldMenu<String>(
+      context,
+      target: held.rect,
+      preview: held.preview,
+      actions: [
+        const HoldAction('reply', Icons.reply_rounded, 'Balas'),
+        if (canDelete)
+          const HoldAction(
+            'delete',
+            Icons.delete_outline_rounded,
+            'Hapus untuk semua orang',
+            danger: true,
+          ),
+        if (canReport)
+          const HoldAction(
+            'report',
+            Icons.flag_outlined,
+            'Laporkan pesan',
+            danger: true,
+          ),
+        if (canModerate)
+          const HoldAction(
+            'mod',
+            Icons.gavel_rounded,
+            'Hapus pesan (moderator)',
+            danger: true,
+          ),
+      ],
+    );
+  }
   return showChatSheet<String>(
     context,
     builder: (ctx) => ChatSheetFrame(
@@ -284,7 +334,7 @@ class _ActionRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: color,
+                color: color.textTone,
               ),
             ),
           ],
@@ -296,6 +346,18 @@ class _ActionRow extends StatelessWidget {
 
 // ------------------------------------------------------------------ bubble
 
+/// Sudut bubble: satu sudut atas (di sisi pengirim) dibuat lancip.
+BorderRadius _bubbleRadius(bool mine) {
+  const round = Radius.circular(18);
+  const tail = Radius.circular(3);
+  return BorderRadius.only(
+    topLeft: mine ? round : tail,
+    topRight: mine ? tail : round,
+    bottomLeft: round,
+    bottomRight: round,
+  );
+}
+
 class MessageBubble extends StatelessWidget {
   const MessageBubble({
     super.key,
@@ -303,10 +365,14 @@ class MessageBubble extends StatelessWidget {
     required this.meId,
     this.market = false,
     this.onLongPress,
+    this.onReply,
   });
 
   final ChatMessage message;
   final String meId;
+
+  /// Dipanggil saat bubble digeser ke kanan.
+  final VoidCallback? onReply;
 
   /// Gaya chat market: avatar di sisi bubble, bubble saya berbingkai.
   final bool market;
@@ -320,19 +386,33 @@ class MessageBubble extends StatelessWidget {
     if (m.isSystem) return SystemChip(message: m, meId: meId);
 
     final mine = _mine;
-    final bubble = GestureDetector(
-      onLongPress: onLongPress,
-      child: m.type == MessageType.image
-          ? _ImageBubble(message: m)
-          : _TextBubble(message: m, mine: mine, market: market),
+    final key = GlobalKey();
+    final bubble = Builder(
+      builder: (_) => GestureDetector(
+        onLongPress: onLongPress == null
+            ? null
+            : () async {
+                await HoldSnapshot.mark(key.currentContext!);
+                onLongPress!();
+              },
+        child: RepaintBoundary(
+          key: key,
+          child: m.type == MessageType.image
+              ? _ImageBubble(message: m, mine: mine)
+              : _TextBubble(message: m, mine: mine, market: market),
+        ),
+      ),
     );
 
     if (!market) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Align(
-          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-          child: bubble,
+      return _SwipeToReply(
+        onReply: onReply,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Align(
+            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+            child: bubble,
+          ),
         ),
       );
     }
@@ -342,15 +422,86 @@ class MessageBubble extends StatelessWidget {
       size: 44,
       openProfile: true,
     );
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment:
-            mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: mine
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         children: mine
             ? [Flexible(child: bubble), const SizedBox(width: 8), avatar]
             : [avatar, const SizedBox(width: 8), Flexible(child: bubble)],
+      ),
+    );
+    return _SwipeToReply(onReply: onReply, child: row);
+  }
+}
+
+/// Geser ke kanan untuk membalas, seperti WhatsApp.
+class _SwipeToReply extends StatefulWidget {
+  const _SwipeToReply({required this.child, this.onReply});
+
+  final Widget child;
+  final VoidCallback? onReply;
+
+  @override
+  State<_SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<_SwipeToReply> {
+  static const double _trigger = 56;
+  static const double _max = 80;
+
+  double _dx = 0;
+  bool _dragging = false;
+
+  void _end() {
+    final reply = _dx >= _trigger;
+    setState(() {
+      _dragging = false;
+      _dx = 0;
+    });
+    if (reply) widget.onReply?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onReply == null) return widget.child;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (_) => setState(() => _dragging = true),
+      onHorizontalDragUpdate: (d) {
+        final next = (_dx + d.delta.dx).clamp(0.0, _max);
+        // Getar sekali saat melewati batas.
+        if (_dx < _trigger && next >= _trigger) HapticFeedback.lightImpact();
+        setState(() => _dx = next);
+      },
+      onHorizontalDragEnd: (_) => _end(),
+      onHorizontalDragCancel: _end,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: _dx),
+        duration: Duration(milliseconds: _dragging ? 0 : 220),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+        builder: (context, dx, child) => Stack(
+          children: [
+            Positioned(
+              left: 4,
+              top: 0,
+              bottom: 0,
+              child: Opacity(
+                opacity: (dx / _trigger).clamp(0.0, 1.0),
+                child: Icon(
+                  Icons.reply_rounded,
+                  size: 22,
+                  color: ChatColors.blue.textTone,
+                ),
+              ),
+            ),
+            Transform.translate(offset: Offset(dx, 0), child: child),
+          ],
+        ),
       ),
     );
   }
@@ -378,7 +529,7 @@ class _Stamp extends StatelessWidget {
       children: [
         Text(
           dotClock(time),
-          style: TextStyle(fontSize: 10.5, color: color, height: 1.2),
+          style: TextStyle(fontSize: 10.5, color: color.textTone, height: 1.2),
         ),
         if (showTicks) ...[
           const SizedBox(width: 4),
@@ -408,7 +559,9 @@ class _TextBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = message;
     final solid = mine && !market; // DM: bubble saya biru penuh.
-    final fg = solid ? Colors.white : (mine ? ChatColors.text2 : ChatColors.ink);
+    final fg = solid
+        ? Colors.white
+        : (mine ? ChatColors.text2 : ChatColors.ink);
     final sub = solid
         ? Colors.white.withValues(alpha: .78)
         : (mine ? const Color(0xFF7C879B) : ChatColors.muted);
@@ -419,10 +572,10 @@ class _TextBubble extends StatelessWidget {
     if (solid) {
       fill = ChatColors.mine;
     } else if (mine) {
-      fill = const Color(0xFFFAFBFD);
-      border = Border.all(color: const Color(0xFFC8CEDD), width: 1.5);
+      fill = const Color(0xFFFAFBFD).surfaceTone;
+      border = Border.all(color: Color(0xFFC8CEDD).lineTone, width: 1.5);
     } else {
-      fill = Colors.white;
+      fill = Colors.white.surfaceTone;
     }
 
     final stamp = _Stamp(
@@ -441,19 +594,16 @@ class _TextBubble extends StatelessWidget {
       body = Wrap(
         alignment: WrapAlignment.end,
         crossAxisAlignment: WrapCrossAlignment.end,
-        spacing: 10,
         runSpacing: 2,
         children: [
-          Linkify(
-            text: m.body ?? '',
-            style: TextStyle(color: fg, fontSize: 13, height: 1.35),
-            linkStyle: TextStyle(
-              color: solid ? Colors.white : ChatColors.blue,
-              decoration: TextDecoration.underline,
-            ),
-            onOpen: (link) => confirmAndOpenLink(context, link.url),
+          LinkifiedText(
+            m.body ?? '',
+            style: TextStyle(color: fg.textTone, fontSize: 13, height: 1.35),
+            // Di bubble biru, biru muda supaya tetap terbaca.
+            linkColor: solid ? const Color(0xFFBFE3FF) : ChatColors.blue,
           ),
-          stamp,
+          // Jarak lewat Padding agar ikut terhitung saat mengukur lebar.
+          Padding(padding: const EdgeInsets.only(left: 10), child: stamp),
         ],
       );
     } else {
@@ -461,10 +611,7 @@ class _TextBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _special(context, fg),
-          ),
+          Align(alignment: Alignment.centerLeft, child: _special(context, fg)),
           const SizedBox(height: 4),
           stamp,
         ],
@@ -477,22 +624,21 @@ class _TextBubble extends StatelessWidget {
       ),
       padding: const EdgeInsets.fromLTRB(16, 12, 14, 9),
       decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(18),
+        color: fill.surfaceTone,
+        borderRadius: _bubbleRadius(mine),
         border: border,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (replyText != null)
-            _Quote(
-              name: replyName ?? '',
-              text: replyText,
-              onSolid: solid,
-            ),
-          body,
-        ],
+      // Lebar bubble mengikuti isi terpanjang, bukan selalu maksimal.
+      child: IntrinsicWidth(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (replyText != null)
+              _Quote(name: replyName ?? '', text: replyText, onSolid: solid),
+            body,
+          ],
+        ),
       ),
     );
   }
@@ -513,7 +659,7 @@ class _TextBubble extends StatelessWidget {
                 child: Text(
                   url,
                   style: TextStyle(
-                    color: fg,
+                    color: fg.textTone,
                     fontSize: 13,
                     decoration: TextDecoration.underline,
                   ),
@@ -539,7 +685,7 @@ class _TextBubble extends StatelessWidget {
                   Text(
                     'Lokasi dibagikan',
                     style: TextStyle(
-                      color: fg,
+                      color: fg.textTone,
                       fontWeight: FontWeight.w800,
                       fontSize: 13,
                     ),
@@ -549,13 +695,16 @@ class _TextBubble extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}',
-                style: TextStyle(color: fg.withValues(alpha: .8), fontSize: 11),
+                style: TextStyle(
+                  color: fg.withValues(alpha: .8).textTone,
+                  fontSize: 11,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 'Buka di Google Maps',
                 style: TextStyle(
-                  color: fg,
+                  color: fg.textTone,
                   fontSize: 11,
                   decoration: TextDecoration.underline,
                 ),
@@ -578,7 +727,7 @@ class _TextBubble extends StatelessWidget {
                   Text(
                     'Hubungi via WhatsApp',
                     style: TextStyle(
-                      color: fg,
+                      color: fg.textTone,
                       fontWeight: FontWeight.w800,
                       fontSize: 13,
                     ),
@@ -586,7 +735,7 @@ class _TextBubble extends StatelessWidget {
                   Text(
                     phone,
                     style: TextStyle(
-                      color: fg.withValues(alpha: .85),
+                      color: fg.withValues(alpha: .85).textTone,
                       fontSize: 11,
                     ),
                   ),
@@ -619,11 +768,13 @@ class _Quote extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
       decoration: BoxDecoration(
-        color: onSolid
-            ? Colors.white.withValues(alpha: .16)
-            : ChatColors.blueSoft,
+        color:
+            (onSolid
+                    ? Colors.white.withValues(alpha: .16)
+                    : ChatColors.blueSoft)
+                .surfaceTone,
         borderRadius: BorderRadius.circular(12),
-        border: Border(left: BorderSide(color: bar, width: 3)),
+        border: Border(left: BorderSide(color: bar.lineTone, width: 3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -634,7 +785,9 @@ class _Quote extends StatelessWidget {
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
-              color: onSolid ? Colors.white : ChatColors.blue,
+              color:
+                  (onSolid ? Colors.white.textTone : ChatColors.blue.textTone)
+                      .textTone,
             ),
           ),
           Text(
@@ -643,9 +796,11 @@ class _Quote extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11,
-              color: onSolid
-                  ? Colors.white.withValues(alpha: .88)
-                  : ChatColors.text2,
+              color:
+                  (onSolid
+                          ? Colors.white.withValues(alpha: .88)
+                          : ChatColors.text2.textTone)
+                      .textTone,
             ),
           ),
         ],
@@ -655,26 +810,27 @@ class _Quote extends StatelessWidget {
 }
 
 class _ImageBubble extends ConsumerWidget {
-  const _ImageBubble({required this.message});
+  const _ImageBubble({required this.message, required this.mine});
 
   final ChatMessage message;
+  final bool mine;
 
   Widget _placeholder() {
     return Container(
-      color: const Color(0xFFE3EAFF),
+      color: Color(0xFFE3EAFF).surfaceTone,
       alignment: Alignment.center,
-      child: const AppIcon(
+      child: AppIcon(
         FeatureIcons.image,
         size: 44,
-        color: Color(0xFF5B7FEA),
+        color: Color(0xFF5B7FEA).textTone,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Online: meta.path di bucket privat -> URL bertanda tangan.
-    // Repo palsu / preview: meta.imagePath = berkas lokal.
+    // meta.path = berkas di bucket privat -> URL bertanda tangan.
+    // meta.imagePath = berkas lokal (baru dipilih, belum terunggah).
     final remote = message.meta['path'] as String?;
     final local = message.meta['imagePath'] as String?;
     String? source;
@@ -718,7 +874,7 @@ class _ImageBubble extends ConsumerWidget {
 
   Widget _frame(Widget image) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: _bubbleRadius(mine),
       child: SizedBox(
         width: 210,
         height: 175,
@@ -730,15 +886,18 @@ class _ImageBubble extends ConsumerWidget {
               right: 10,
               bottom: 10,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: const Color(0xE6888C99),
+                  color: Color(0xE6888C99).surfaceTone,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   dotClock(message.createdAt),
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: Colors.white.textTone,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
@@ -766,8 +925,8 @@ class TypingBubble extends StatelessWidget {
           width: 64,
           height: 40,
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
+            color: Colors.white.surfaceTone,
+            borderRadius: _bubbleRadius(false),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -777,8 +936,8 @@ class TypingBubble extends StatelessWidget {
                   width: 7,
                   height: 7,
                   margin: const EdgeInsets.symmetric(horizontal: 2.5),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF8A97B5),
+                  decoration: BoxDecoration(
+                    color: Color(0xFF8A97B5).surfaceTone,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -812,7 +971,9 @@ class SystemChip extends StatelessWidget {
       case 'agreed':
         final price = meta['price'] as int?;
         final at = meta['meetAt'] as int?;
-        final when = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
+        final when = at == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(at);
         return [
           'Sepakat 2/2',
           if (price != null) formatRp(price),
@@ -823,13 +984,19 @@ class SystemChip extends StatelessWidget {
       case 'departed':
         return '${_who(meta['actor'] as String?)} berangkat · $time';
       case 'sold':
-        return 'Kedua pihak konfirmasi · $time';
+        return 'Penjual menandai terjual · $time';
       case 'rescheduled':
         final at = meta['meetAt'] as int?;
-        final when = at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
-        return when == null
-            ? 'Jadwal diubah'
-            : 'Jadwal diubah · ${dayShort(when)} · ${dotClock(when)}';
+        final when = at == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(at);
+        final place = meta['place'] as String?;
+        return [
+          'Jadwal diubah',
+          if (when != null) '${dayShort(when)} · ${dotClock(when)}',
+          ?place,
+          if (when == null) 'tanpa jadwal',
+        ].join(' · ');
       case 'rejected':
         return null;
       default:
@@ -859,9 +1026,9 @@ class SystemChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFFF7F9FD),
+            color: Color(0xFFF7F9FD).surfaceTone,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFFE3E8F3)),
+            border: Border.all(color: Color(0xFFE3E8F3).lineTone),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -874,9 +1041,9 @@ class SystemChip extends StatelessWidget {
                 child: Text(
                   text,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
-                    color: ChatColors.text2,
+                    color: ChatColors.text2.textTone,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -903,7 +1070,7 @@ class ComposerAction {
   final VoidCallback onTap;
 }
 
-/// Kolom ketik: [+] [Tambah komentar...] [kirim].
+/// Kolom ketik: [+] [Tulis pesan...] [kirim].
 class ChatInputBar extends StatefulWidget {
   const ChatInputBar({
     super.key,
@@ -911,7 +1078,7 @@ class ChatInputBar extends StatefulWidget {
     required this.onSend,
     required this.onAttach,
     this.enabled = true,
-    this.hint = 'Tambah komentar...',
+    this.hint = 'Tulis pesan...',
   });
 
   final TextEditingController controller;
@@ -962,9 +1129,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
       height: 56,
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Colors.white.surfaceTone,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFFDCE2EF)),
+        border: Border.all(color: Color(0xFFDCE2EF).lineTone),
       ),
       child: Row(
         children: [
@@ -974,14 +1141,16 @@ class _ChatInputBarState extends State<ChatInputBar> {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: Colors.white.surfaceTone,
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFD5DAE5)),
+                border: Border.all(color: Color(0xFFD5DAE5).lineTone),
               ),
               child: AppIcon(
                 FeatureIcons.plus,
                 size: 26,
-                color: widget.enabled ? ChatColors.ink : ChatColors.hint,
+                color: widget.enabled
+                    ? ChatColors.ink.textTone
+                    : ChatColors.hint.textTone,
               ),
             ),
           ),
@@ -997,12 +1166,12 @@ class _ChatInputBarState extends State<ChatInputBar> {
               onSubmitted: (_) {
                 if (canSend) widget.onSend();
               },
-              style: const TextStyle(fontSize: 13, color: ChatColors.ink),
+              style: TextStyle(fontSize: 13, color: ChatColors.ink.textTone),
               decoration: InputDecoration.collapsed(
                 hintText: widget.hint,
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                   fontSize: 12.5,
-                  color: ChatColors.hint,
+                  color: ChatColors.hint.textTone,
                 ),
               ),
             ),
@@ -1015,13 +1184,16 @@ class _ChatInputBarState extends State<ChatInputBar> {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: canSend ? ChatColors.blue : const Color(0xFFEEF0F6),
+                color: (canSend ? ChatColors.blue : const Color(0xFFEEF0F6))
+                    .surfaceTone,
                 shape: BoxShape.circle,
               ),
               child: AppIcon(
                 FeatureIcons.send,
                 size: 22,
-                color: canSend ? Colors.white : const Color(0xFF7C879B),
+                color: canSend
+                    ? Colors.white.textTone
+                    : Color(0xFF7C879B).textTone,
               ),
             ),
           ),
@@ -1052,131 +1224,139 @@ Future<void> showAttachSheet(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) => ChatThemed(
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: EdgeInsets.only(
-          top: 12,
-          bottom: MediaQuery.paddingOf(ctx).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 44,
-              height: 5,
-              decoration: BoxDecoration(
-                color: const Color(0xFFC9D1E0),
-                borderRadius: BorderRadius.circular(3),
-              ),
-            ),
-            const SizedBox(height: 18),
-            Material(
-              color: ChatColors.blue,
-              shape: const StadiumBorder(),
-              child: InkWell(
-                customBorder: const StadiumBorder(),
-                onTap: onCamera == null
-                    ? null
-                    : () {
-                        Navigator.of(ctx).pop();
-                        onCamera();
-                      },
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 28, vertical: 13),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AppIcon(FeatureIcons.camera,
-                          color: Colors.white, size: 26),
-                      SizedBox(width: 10),
-                      Text(
-                        'Izinkan akses ke kamera',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+      child: GlassSurface(
+        child: Container(
+          padding: EdgeInsets.only(
+            top: 12,
+            bottom: MediaQuery.paddingOf(ctx).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 44,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Color(0xFFC9D1E0).surfaceTone,
+                  borderRadius: BorderRadius.circular(3),
                 ),
               ),
-            ),
-            const SizedBox(height: 18),
-            if (recentPhotos.isNotEmpty)
-              Flexible(
-                child: ClipRRect(
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(24)),
-                  child: GridView.count(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 2,
-                    crossAxisSpacing: 2,
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    children: [
-                      for (final path in recentPhotos)
-                        GestureDetector(
-                          onTap: () {
-                            Navigator.of(ctx).pop();
-                            onPhoto?.call(path);
-                          },
-                          child: Image.file(
-                            File(path),
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                Container(color: const Color(0xFFE3EAFF)),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    for (final a in actions)
-                      GestureDetector(
-                        onTap: () {
+              const SizedBox(height: 18),
+              Material(
+                color: ChatColors.blue.surfaceTone,
+                shape: const StadiumBorder(),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: onCamera == null
+                      ? null
+                      : () {
                           Navigator.of(ctx).pop();
-                          a.onTap();
+                          onCamera();
                         },
-                        child: Container(
-                          width: 100,
-                          height: 92,
-                          decoration: BoxDecoration(
-                            color: ChatColors.blueTint,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AppIcon(a.icon, size: 28, color: ChatColors.blue),
-                              const SizedBox(height: 8),
-                              Text(
-                                a.label,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: ChatColors.ink,
-                                ),
-                              ),
-                            ],
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 28, vertical: 13),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppIcon(
+                          FeatureIcons.camera,
+                          color: Colors.white.textTone,
+                          size: 26,
+                        ),
+                        SizedBox(width: 10),
+                        Text(
+                          'Izinkan akses ke kamera',
+                          style: TextStyle(
+                            color: Colors.white.textTone,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
-          ],
+              const SizedBox(height: 18),
+              if (recentPhotos.isNotEmpty)
+                Flexible(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                    child: GridView.count(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 2,
+                      crossAxisSpacing: 2,
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      children: [
+                        for (final path in recentPhotos)
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              onPhoto?.call(path);
+                            },
+                            child: Image.file(
+                              File(path),
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                color: Color(0xFFE3EAFF).surfaceTone,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                    child: GridView.count(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 2,
+                      crossAxisSpacing: 2,
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      children: [
+                        for (final a in actions)
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              a.onTap();
+                            },
+                            child: Container(
+                              color: ChatColors.blueTint.surfaceTone,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  AppIcon(
+                                    a.icon,
+                                    size: 30,
+                                    color: ChatColors.blue.textTone,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    a.label,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: ChatColors.ink.textTone,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     ),

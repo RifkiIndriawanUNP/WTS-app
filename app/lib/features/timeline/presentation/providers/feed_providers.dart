@@ -1,12 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:wts/core/audio/sfx.dart';
 import '../../../../core/supabase/supabase_providers.dart';
 import '../../data/supabase_post_repository.dart';
 import '../../data/post_repository.dart';
 import '../../domain/post.dart';
 import '../../domain/post_filter.dart';
 
-/// Online (Supabase). Preview/tes memakai `postRepositoryProvider.overrideWith(...)` berisi FakePostRepository.
+/// Postingan linimasa (Supabase).
 final postRepositoryProvider = Provider<PostRepository>(
   (ref) => SupabasePostRepository(ref.watch(supabaseProvider)),
 );
@@ -255,12 +256,15 @@ class FeedController extends Notifier<FeedState> {
       (p) => p.id == post.id,
       orElse: () => post,
     );
+    if (!current.isSaved) SfxPlayer.play(Sfx.save);
     _replace(current.copyWith(isSaved: !current.isSaved));
     try {
       final saved = await _repo.toggleSave(post.id);
       final result = current.copyWith(isSaved: saved);
       if (ref.mounted) {
         _replace(result);
+        // Beritahu Profil agar angka kartu "Tersimpan" langsung diperbarui.
+        ref.read(savedPostsVersionProvider.notifier).bump();
       }
       return result;
     } on PostException {
@@ -341,4 +345,17 @@ class FeedController extends Notifier<FeedState> {
 
 final feedControllerProvider = NotifierProvider<FeedController, FeedState>(
   FeedController.new,
+);
+
+/// Naik setiap kali postingan disimpan/dilepas. Profil mendengarkan ini untuk
+/// memuat ulang angka "Tersimpan" tanpa menunggu tarik-untuk-muat-ulang.
+class SavedPostsVersion extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void bump() => state++;
+}
+
+final savedPostsVersionProvider = NotifierProvider<SavedPostsVersion, int>(
+  SavedPostsVersion.new,
 );

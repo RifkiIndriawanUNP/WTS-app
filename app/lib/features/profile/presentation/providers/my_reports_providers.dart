@@ -1,11 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/session/session.dart';
+import '../../../../core/supabase/supabase_providers.dart';
 import '../../data/my_reports_repository.dart';
+import '../../data/supabase_my_reports_repository.dart';
 import '../../domain/my_report.dart';
 
-/// Sementara repo palsu; ganti dengan implementasi Supabase saat integrasi.
+/// Laporan yang dikirim pengguna ini (Supabase).
 final myReportsRepositoryProvider = Provider<MyReportsRepository>(
-  (ref) => FakeMyReportsRepository(),
+  (ref) => SupabaseMyReportsRepository(
+    ref.watch(supabaseProvider),
+    meId: ref.watch(currentUserIdProvider),
+  ),
 );
 
 final myReportsProvider = FutureProvider.autoDispose<List<MyReport>>(

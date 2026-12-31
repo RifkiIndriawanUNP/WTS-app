@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 /// - `staff_act` (konten atau akun; satu jalur kode dengan laporan warga)
 /// - `admin_restore_user` (cabut suspend/blokir; admin)
 /// - `admin_reveal_author` (identitas penulis anonim; admin, tercatat audit)
+/// - `admin_set_role` (naikkan jadi moderator/admin; admin, tercatat audit)
 /// Aplikasi tidak menebak izin: kalau server menolak, pesannya ditampilkan.
 class SupabaseAdminToolsRepository implements AdminToolsRepository {
   SupabaseAdminToolsRepository(this._client);
@@ -148,6 +149,22 @@ class SupabaseAdminToolsRepository implements AdminToolsRepository {
         throw const ReportException('Penulis tidak diketahui', code: 'not_found');
       }
       return '$name';
+    } catch (e) {
+      throw _fail(e);
+    }
+  }
+
+  @override
+  Future<void> promote({
+    required String username,
+    required UserRole role,
+  }) async {
+    try {
+      final p = await _profileOf(username);
+      await _client.rpc<void>(
+        'admin_set_role',
+        params: {'p_user': p['id'], 'p_role': role.name},
+      );
     } catch (e) {
       throw _fail(e);
     }

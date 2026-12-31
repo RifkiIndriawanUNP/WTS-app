@@ -15,4 +15,8 @@ class ProfileException implements Exception {
 /// Tahap 4B menambah: ubah profil, ganti foto, hapus akun.
 abstract class ProfileRepository {
   Future<PublicProfile> fetchProfile(String username);
+
+  /// Cari orang lewat username (boleh diawali @). Akun sendiri tidak ikut.
+  /// Username yang berawalan kata kunci tampil lebih dulu, maks. [limit].
+  Future<List<PublicProfile>> searchUsers(String query, {int limit = 30});
 }

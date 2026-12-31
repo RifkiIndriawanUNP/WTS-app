@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import '../../../../core/theme/home_ui.dart';
 import '../../domain/comment.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Bilah tulis komentar di dasar layar detail: kapsul putih berbayang dengan
 /// avatar, kolom ketik, dan tombol kirim. Menampung mode balas / ubah
@@ -46,14 +48,13 @@ class CommentComposer extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
       child: Material(
-        color: Colors.white,
-        elevation: 6,
-        shadowColor: const Color(0x261E3A8A),
+        color: Colors.white.surfaceTone,
+        elevation: 0,
         borderRadius: BorderRadius.circular(30),
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: const Color(0xFFE3E8F5)),
+            border: Border.all(color: Color(0xFFE3E8F5).lineTone),
           ),
           padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
           child: closed
@@ -64,14 +65,14 @@ class CommentComposer extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      const WIcon(
+                      WIcon(
                         Icons.lock_outline_rounded,
-                        color: HomeColors.muted,
+                        color: HomeColors.muted.textTone,
                       ),
                       const SizedBox(width: 10),
                       Text(
                         'Komentar ditutup',
-                        style: HomeText.s(14, color: HomeColors.muted),
+                        style: HomeText.s(14, color: HomeColors.muted.textTone),
                       ),
                     ],
                   ),
@@ -84,7 +85,7 @@ class CommentComposer extends StatelessWidget {
                         margin: const EdgeInsets.only(bottom: 6),
                         padding: const EdgeInsets.fromLTRB(12, 2, 2, 2),
                         decoration: BoxDecoration(
-                          color: HomeColors.softBlue.withValues(alpha: 0.6),
+                          color: HomeColors.softBlue.withValues(alpha: 0.6).surfaceTone,
                           borderRadius: BorderRadius.circular(18),
                         ),
                         child: Row(
@@ -94,7 +95,7 @@ class CommentComposer extends StatelessWidget {
                                   ? Icons.edit_outlined
                                   : Icons.reply_rounded,
                               size: 16,
-                              color: HomeColors.blue,
+                              color: HomeColors.blue.textTone,
                             ),
                             const SizedBox(width: 6),
                             Expanded(
@@ -105,7 +106,7 @@ class CommentComposer extends StatelessWidget {
                                 style: HomeText.s(
                                   12.5,
                                   weight: FontWeight.w600,
-                                  color: HomeColors.ink,
+                                  color: HomeColors.ink.textTone,
                                 ),
                               ),
                             ),
@@ -120,16 +121,16 @@ class CommentComposer extends StatelessWidget {
                                 child: Container(
                                   width: 32,
                                   height: 32,
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.surfaceTone,
                                     shape: BoxShape.circle,
                                   ),
                                   // Icon bawaan Flutter (bukan WIcon) agar
                                   // pasti tergambar dengan warna yang jelas.
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.close_rounded,
                                     size: 18,
-                                    color: Color(0xFF1E293B),
+                                    color: Color(0xFF1E293B).textTone,
                                   ),
                                 ),
                               ),
@@ -171,7 +172,7 @@ class CommentComposer extends StatelessWidget {
                               hintText: 'Tambah komentar...',
                               hintStyle: HomeText.s(
                                 15,
-                                color: HomeColors.faint,
+                                color: HomeColors.faint.textTone,
                               ),
                               border: InputBorder.none,
                               enabledBorder: InputBorder.none,
@@ -194,7 +195,7 @@ class CommentComposer extends StatelessWidget {
                                   ? 'Simpan perubahan'
                                   : 'Kirim komentar',
                               child: Material(
-                                color: HomeColors.softBlue,
+                                color: HomeColors.softBlue.surfaceTone,
                                 shape: const CircleBorder(),
                                 child: InkWell(
                                   customBorder: const CircleBorder(),
@@ -217,8 +218,8 @@ class CommentComposer extends StatelessWidget {
                                                   : Icons.send_rounded,
                                               size: 22,
                                               color: ok
-                                                  ? HomeColors.blue
-                                                  : HomeColors.blue
+                                                  ? HomeColors.blue.textTone
+                                                  : HomeColors.blue.textTone
                                                         .withValues(alpha: 0.5),
                                             ),
                                     ),

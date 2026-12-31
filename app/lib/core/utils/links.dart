@@ -12,9 +12,11 @@ class LinkMatch {
 /// sehingga skema berbahaya (javascript:, intent:, file:) tidak pernah
 /// menjadi tautan yang bisa diketuk.
 abstract final class Links {
+  /// Link = diawali http/www, atau berbentuk "nama.akhiran" (akhiran minimal
+  /// dua huruf kecil). Alamat email tidak ikut.
   static final RegExp _regex = RegExp(
-    r'(?:https?:\/\/|www\.)[^\s<>"]+',
-    caseSensitive: false,
+    r'(?:[Hh][Tt][Tt][Pp][Ss]?://|[Ww]{3}\.)[^\s<>"]+'
+    r'|(?<![@\w.-])(?:[\w-]+\.)+[a-z]{2,}(?![\w@-])(?:[/?#][^\s<>"]*)?',
   );
 
   static const String _trailing = '.,;:!?)]}\'"';
@@ -26,7 +28,12 @@ abstract final class Links {
       while (end > m.start && _trailing.contains(text[end - 1])) {
         end--;
       }
-      final url = normalize(text.substring(m.start, end));
+      var raw = text.substring(m.start, end);
+      final lower = raw.toLowerCase();
+      if (!lower.startsWith('http') && !lower.startsWith('www.')) {
+        raw = 'https://$raw';
+      }
+      final url = normalize(raw);
       if (url != null) out.add(LinkMatch(m.start, end, url));
     }
     return out;

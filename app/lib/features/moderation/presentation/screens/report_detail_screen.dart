@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -14,6 +15,8 @@ import '../providers/report_providers.dart';
 import '../widgets/moderation_action_sheet.dart';
 import '../widgets/report_case_card.dart';
 import '../../../../shared/widgets/app_icons.dart';
+import '../../../../shared/widgets/glass_sheet.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Detail satu kasus: isi konten (salinan), ringkasan alasan, catatan
 /// pelapor (tanpa identitas), dan riwayat pelanggaran terlapor.
@@ -56,7 +59,7 @@ class _BodyState extends ConsumerState<_Body> {
   void _snack(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+      ..showSnackBar(glassSnackBar(text));
   }
 
   Future<void> _act(ModerationAction action) async {
@@ -146,9 +149,9 @@ class _BodyState extends ConsumerState<_Body> {
             if (item.isSevere && !item.status.isHandled)
               const ReportBadge('Prioritas', color: AppColors.error),
             if (item.autoHidden)
-              const ReportBadge(
+              ReportBadge(
                 'Disembunyikan otomatis',
-                color: Color(0xFFD97706),
+                color: Color(0xFFD97706).textTone,
                 icon: Icons.visibility_off_outlined,
               ),
           ],
@@ -165,7 +168,7 @@ class _BodyState extends ConsumerState<_Body> {
                     child: Text(
                       'Anonim - identitas hanya dapat dibuka admin',
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color: muted,
+                        color: muted.textTone,
                       ),
                     ),
                   ),
@@ -203,7 +206,7 @@ class _BodyState extends ConsumerState<_Body> {
                   const SizedBox(width: 6),
                   Text(
                     '${c.imageCount} gambar',
-                    style: theme.textTheme.labelMedium?.copyWith(color: muted),
+                    style: theme.textTheme.labelMedium?.copyWith(color: muted.textTone),
                   ),
                 ],
               ),
@@ -212,7 +215,7 @@ class _BodyState extends ConsumerState<_Body> {
               const SizedBox(height: 10),
               Text(
                 'Percakapan sebelumnya',
-                style: theme.textTheme.labelMedium?.copyWith(color: muted),
+                style: theme.textTheme.labelMedium?.copyWith(color: muted.textTone),
               ),
               const SizedBox(height: 4),
               for (final l in c.lines)
@@ -225,14 +228,14 @@ class _BodyState extends ConsumerState<_Body> {
               const SizedBox(height: 8),
               Text(
                 'Dibuat ${Fmt.ago(c.createdAt!)}',
-                style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                style: theme.textTheme.labelSmall?.copyWith(color: muted.textTone),
               ),
             ],
             if (!c.available) ...[
               const SizedBox(height: 8),
               Text(
                 'Konten sudah tidak tampil di aplikasi. Ini salinan saat dilaporkan.',
-                style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                style: theme.textTheme.labelSmall?.copyWith(color: muted.textTone),
               ),
             ],
           ],
@@ -271,8 +274,8 @@ class _BodyState extends ConsumerState<_Body> {
                         minHeight: 6,
                         backgroundColor: AppColors.neutral.withValues(
                           alpha: 0.15,
-                        ),
-                        color: AppColors.secondary,
+                        ).surfaceTone,
+                        color: AppColors.secondary.textTone,
                       ),
                     ),
                   ],
@@ -338,7 +341,7 @@ class _BodyState extends ConsumerState<_Body> {
                     a.adminOnly && !isAdmin
                         ? Icons.lock_outline_rounded
                         : _iconFor(a),
-                    color: a.destructive ? AppColors.error : null,
+                    color: a.destructive ? AppColors.error.textTone : null,
                   ),
                   title: Text(a.label),
                   subtitle: a.adminOnly && !isAdmin

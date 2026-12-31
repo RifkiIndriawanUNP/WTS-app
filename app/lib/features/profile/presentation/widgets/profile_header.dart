@@ -1,10 +1,18 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/wts_header.dart';
+
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:wts/shared/widgets/wts_back_button.dart';
 
 import '../../../auth/domain/user_profile.dart';
 import '../../domain/public_profile.dart';
 import '../../../../shared/widgets/app_ui.dart';
 import '../../../../shared/widgets/app_icons.dart';
-import '../../../../shared/widgets/simple_image_viewer.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Kepala profil: sampul gradien, avatar bercincin, tombol aksi, nama,
 /// lencana terverifikasi, kartu statistik, dan tiga kartu pintas.
@@ -18,74 +26,42 @@ class ProfileHeader extends StatelessWidget {
     this.showBack = false,
     this.onBack,
     this.onSetPhoto,
-    this.onSetBanner,
     this.onEditInfo,
     this.onSettings,
     this.onShare,
-    this.onReport,
-    this.onBlock,
-    this.isBlocked = false,
-    this.onModerate,
+    this.onMore,
     this.onChat,
     this.onSaved,
     this.onTransactions,
     this.onFavorites,
+    this.transactionCountLabel,
+    this.favoriteCountLabel,
   });
 
   final PublicProfile profile;
   final bool isOwn;
+
   /// Hanya tampilan: diisi dari state daftar yang sudah dimuat (null = '–').
   final String? postCountLabel;
   final String? savedCountLabel;
   final bool showBack;
   final VoidCallback? onBack;
   final VoidCallback? onSetPhoto;
-  final VoidCallback? onSetBanner;
   final VoidCallback? onEditInfo;
   final VoidCallback? onSettings;
   final VoidCallback? onShare;
-  final VoidCallback? onReport;
 
-  /// Blokir / buka blokir akun ini (profil orang lain).
-  final VoidCallback? onBlock;
-  final bool isBlocked;
-
-  /// Alat moderasi (hanya untuk moderator/admin di profil orang lain).
-  final VoidCallback? onModerate;
+  /// Menu titik tiga di profil orang lain (blokir, laporkan, moderasi, peran).
+  /// Argumennya context tombol, agar menu muncul di dekatnya.
+  final ValueChanged<BuildContext>? onMore;
   final VoidCallback? onChat;
   final VoidCallback? onSaved;
   final VoidCallback? onTransactions;
   final VoidCallback? onFavorites;
+  final String? transactionCountLabel;
+  final String? favoriteCountLabel;
 
   static const double _coverBody = 200;
-
-  /// Ketuk sampul: lihat layar penuh; bila belum ada, pemilik membuka pemilih.
-  VoidCallback? _bannerTap(BuildContext context) {
-    final banner = profile.bannerPath;
-    if (banner != null) {
-      return () => showSimpleImageViewer(
-        context,
-        source: banner,
-        title: '@${profile.username}',
-        fileName: 'wts_${profile.username}_sampul',
-      );
-    }
-    return isOwn ? onSetBanner : null;
-  }
-
-  /// Ketuk avatar: lihat layar penuh; bila belum ada foto, pemilik membuka pemilih.
-  VoidCallback? _avatarTap(BuildContext context) {
-    final avatar = profile.avatarPath;
-    if (avatar != null) {
-      return () => showSimpleImageViewer(
-        context,
-        source: avatar,
-        title: '@${profile.username}',
-        fileName: 'wts_${profile.username}_foto',
-      );
-    }
-    return isOwn ? onSetPhoto : null;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,11 +71,7 @@ class ProfileHeader extends StatelessWidget {
         ? ''
         : " '${(profile.angkatan! % 100).toString().padLeft(2, '0')}";
     final subtitle =
-        [
-          '@${profile.username}',
-          if (profile.prodiName != null) '${profile.prodiName}$angkatan',
-          if (profile.prodiName == null && angkatan.isNotEmpty) angkatan.trim(),
-        ].join(' · ');
+        '@${profile.username} · ${profile.prodiName ?? 'Belum diisi'}$angkatan';
     final title = profile.displayName ?? '@${profile.username}';
 
     return Column(
@@ -115,43 +87,16 @@ class ProfileHeader extends StatelessWidget {
                 right: 0,
                 top: 0,
                 height: coverH,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _bannerTap(context),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [Color(0xFF5A8CFC), Color(0xFFC4B5FE)],
-                          ),
-                        ),
-                      ),
-                      if (profile.bannerPath != null)
-                        Image(
-                          image: imageProviderFor(profile.bannerPath!),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                    ],
-                  ),
-                ),
+                child: ProfileCover(path: profile.bannerPath),
               ),
               Positioned(
-                top: top + 8,
+                top: top + kWtsHeaderPadding.top,
                 left: 16,
                 right: 16,
                 child: Row(
                   children: [
                     if (showBack)
-                      CircleIconButton(
-                        icon: Icons.arrow_back_ios_new_rounded,
-                        iconSize: 18,
-                        size: 40,
-                        tooltip: 'Kembali',
+                      WtsBackButton(
                         fill: Colors.white.withValues(alpha: 0.9),
                         onTap: onBack,
                       ),
@@ -159,8 +104,8 @@ class ProfileHeader extends StatelessWidget {
                     if (isOwn) ...[
                       CircleIconButton(
                         icon: Icons.share_outlined,
-                        size: 40,
-                        iconSize: 21,
+                        size: kWtsHeaderHeight,
+                        iconSize: 22,
                         tooltip: 'Bagikan profil',
                         fill: Colors.white.withValues(alpha: 0.9),
                         onTap: onShare,
@@ -170,46 +115,23 @@ class ProfileHeader extends StatelessWidget {
                     if (isOwn)
                       CircleIconButton(
                         icon: Icons.settings_outlined,
-                        size: 40,
+                        size: kWtsHeaderHeight,
                         iconSize: 22,
                         tooltip: 'Pengaturan',
                         fill: Colors.white.withValues(alpha: 0.9),
                         onTap: onSettings,
                       )
-                    else ...[
-                      if (onModerate != null) ...[
-                        CircleIconButton(
-                          icon: Icons.shield_outlined,
-                          size: 40,
-                          iconSize: 20,
-                          tooltip: 'Alat moderasi',
+                    else
+                      Builder(
+                        builder: (btnContext) => CircleIconButton(
+                          icon: Icons.more_vert_rounded,
+                          size: kWtsHeaderHeight,
+                          iconSize: 22,
+                          tooltip: 'Opsi lainnya',
                           fill: Colors.white.withValues(alpha: 0.9),
-                          onTap: onModerate,
+                          onTap: () => onMore?.call(btnContext),
                         ),
-                        const SizedBox(width: 12),
-                      ],
-                      if (onBlock != null) ...[
-                        CircleIconButton(
-                          icon: isBlocked
-                              ? Icons.lock_open_rounded
-                              : Icons.block_rounded,
-                          size: 40,
-                          iconSize: 20,
-                          tooltip: isBlocked ? 'Buka blokir' : 'Blokir pengguna',
-                          fill: Colors.white.withValues(alpha: 0.9),
-                          onTap: onBlock,
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      CircleIconButton(
-                        icon: Icons.flag_outlined,
-                        size: 40,
-                        iconSize: 21,
-                        tooltip: 'Laporkan pengguna',
-                        fill: Colors.white.withValues(alpha: 0.9),
-                        onTap: onReport,
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -221,35 +143,9 @@ class ProfileHeader extends StatelessWidget {
                   imagePath: profile.avatarPath,
                   color: ProfileAvatar.colorFor(profile.username, own: isOwn),
                   size: 84,
-                  onTap: _avatarTap(context),
+                  onTap: isOwn ? onSetPhoto : null,
                 ),
               ),
-              if (isOwn)
-                Positioned(
-                  right: 16,
-                  top: coverH - 60,
-                  child: CircleIconButton(
-                    icon: Icons.photo_camera_outlined,
-                    size: 36,
-                    iconSize: 18,
-                    tooltip: 'Ubah sampul',
-                    fill: Colors.white.withValues(alpha: 0.9),
-                    onTap: onSetBanner,
-                  ),
-                ),
-              if (isOwn)
-                Positioned(
-                  left: 20 + 84 - 30,
-                  top: coverH - 38 + 84 - 30,
-                  child: CircleIconButton(
-                    icon: Icons.photo_camera_outlined,
-                    size: 30,
-                    iconSize: 15,
-                    tooltip: 'Ubah foto profil',
-                    fill: Colors.white,
-                    onTap: onSetPhoto,
-                  ),
-                ),
               Positioned(
                 right: 20,
                 top: coverH - 18,
@@ -285,51 +181,34 @@ class ProfileHeader extends StatelessWidget {
                   ),
                   if (profile.isOfficial) ...[
                     const SizedBox(width: 6),
-                    const WIcon(
+                    WIcon(
                       Icons.verified_rounded,
                       size: 20,
-                      color: PC.primary,
+                      color: PC.primary.textTone,
                     ),
                   ],
                 ],
               ),
               const SizedBox(height: 4),
-              Text(subtitle, style: pjs(14, color: PC.muted)),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  const StatusPill(
-                    label: 'Akun kampus terverifikasi',
-                    icon: Icons.check_circle_outline_rounded,
-                    fg: Color(0xFF047857),
-                    bg: Color(0xFFECFDF5),
-                    border: Color(0xFFBBF7D0),
-                  ),
-                  if (profile.role == UserRole.admin)
-                    const StatusPill(
-                      label: 'Admin',
-                      fg: Color(0xFF9A3412),
-                      bg: Color(0xFFFFEDD5),
-                    )
-                  else if (profile.role == UserRole.moderator)
-                    const StatusPill(
-                      label: 'Moderator',
-                      fg: Color(0xFF3730A3),
-                      bg: Color(0xFFE0E7FF),
-                    ),
-                ],
-              ),
+              Text(subtitle, style: pjs(14, color: PC.muted.textTone)),
+              if (profile.role == UserRole.admin ||
+                  profile.role == UserRole.moderator) ...[
+                const SizedBox(height: 10),
+                StatusPill(
+                  label: profile.role == UserRole.admin ? 'Admin' : 'Moderator',
+                  fg: Colors.white,
+                  bg: profile.role == UserRole.admin
+                      ? const Color(0xFFD9480F)
+                      : const Color(0xFF4F46E5),
+                ),
+              ],
               if (profile.bio != null && profile.bio!.trim().isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
                   profile.bio!,
-                  style: pjs(14, color: PC.ink, height: 1.4),
+                  style: pjs(14, color: PC.ink.textTone, height: 1.4),
                 ),
               ],
-              const SizedBox(height: 14),
-              _StatsCard(profile: profile, postCountLabel: postCountLabel),
             ],
           ),
         ),
@@ -341,8 +220,8 @@ class ProfileHeader extends StatelessWidget {
                 Expanded(
                   child: _ShortcutTile(
                     icon: Icons.bookmark_border_rounded,
-                    iconColor: const Color(0xFF4F46E5),
-                    bg: const Color(0xFFEEF0FF),
+                    iconColor: Color(0xFF2563EB).textTone,
+                    bg: Color(0xFFE9EEFF).surfaceTone,
                     title: 'Tersimpan',
                     caption: savedCountLabel ?? '0 postingan',
                     onTap: onSaved,
@@ -352,10 +231,10 @@ class ProfileHeader extends StatelessWidget {
                 Expanded(
                   child: _ShortcutTile(
                     icon: Icons.shopping_bag_outlined,
-                    iconColor: const Color(0xFF9A3412),
-                    bg: const Color(0xFFFCEDDE),
-                    title: 'Transaksi aktif',
-                    caption: '0 aktif',
+                    iconColor: Color(0xFFEA580C).textTone,
+                    bg: Color(0xFFFDE9D8).surfaceTone,
+                    title: 'Transaksi',
+                    caption: transactionCountLabel ?? '0 aktif',
                     onTap: onTransactions,
                   ),
                 ),
@@ -363,10 +242,10 @@ class ProfileHeader extends StatelessWidget {
                 Expanded(
                   child: _ShortcutTile(
                     icon: Icons.favorite_border_rounded,
-                    iconColor: const Color(0xFFE11D48),
-                    bg: const Color(0xFFFCEBEB),
+                    iconColor: Color(0xFFDC2626).textTone,
+                    bg: Color(0xFFFBE8E6).surfaceTone,
                     title: 'Favorit',
-                    caption: '0 barang',
+                    caption: favoriteCountLabel ?? '0 barang',
                     onTap: onFavorites,
                   ),
                 ),
@@ -392,9 +271,9 @@ class _OutlineAction extends StatelessWidget {
       button: true,
       label: label,
       child: Material(
-        color: Colors.white,
-        shape: const StadiumBorder(
-          side: BorderSide(color: PC.primary, width: 1.2),
+        color: Colors.white.surfaceTone,
+        shape: StadiumBorder(
+          side: BorderSide(color: PC.primary.lineTone, width: 1.2),
         ),
         child: InkWell(
           customBorder: const StadiumBorder(),
@@ -404,11 +283,15 @@ class _OutlineAction extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                WIcon(icon, size: 17, color: PC.primary),
+                WIcon(icon, size: 17, color: PC.primary.textTone),
                 const SizedBox(width: 7),
                 Text(
                   label,
-                  style: pjs(13.5, w: FontWeight.w700, color: PC.primary),
+                  style: pjs(
+                    13.5,
+                    w: FontWeight.w700,
+                    color: PC.primary.textTone,
+                  ),
                 ),
               ],
             ),
@@ -432,9 +315,8 @@ class _SolidAction extends StatelessWidget {
       button: true,
       label: label,
       child: Material(
-        color: PC.primary,
-        elevation: 3,
-        shadowColor: PC.primary.withValues(alpha: 0.4),
+        color: PC.primary.surfaceTone,
+        elevation: 0,
         shape: const StadiumBorder(),
         child: InkWell(
           customBorder: const StadiumBorder(),
@@ -444,59 +326,20 @@ class _SolidAction extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                WIcon(icon, size: 18, color: Colors.white),
+                WIcon(icon, size: 18, color: Colors.white.textTone),
                 const SizedBox(width: 8),
                 Text(
                   label,
-                  style: pjs(14.5, w: FontWeight.w700, color: Colors.white),
+                  style: pjs(
+                    14.5,
+                    w: FontWeight.w700,
+                    color: Colors.white.textTone,
+                  ),
                 ),
               ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _StatsCard extends StatelessWidget {
-  const _StatsCard({required this.profile, this.postCountLabel});
-
-  final PublicProfile profile;
-  final String? postCountLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget cell(String value, String label) => Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(value, style: pjs(17, w: FontWeight.w800)),
-          const SizedBox(height: 3),
-          Text(label, style: pjs(13, color: PC.muted)),
-        ],
-      ),
-    );
-    final divider = Container(
-      width: 1,
-      height: 34,
-      color: const Color(0xFFE3E9F2),
-    );
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE6ECF4)),
-      ),
-      child: Row(
-        children: [
-          cell(postCountLabel ?? '0', 'Postingan'),
-          divider,
-          cell('0', 'Terjual'),
-          divider,
-          cell('${profile.joinedAt.year}', 'Bergabung'),
-        ],
       ),
     );
   }
@@ -525,36 +368,71 @@ class _ShortcutTile extends StatelessWidget {
       button: true,
       label: title,
       child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(20),
+        color: bg.surfaceTone,
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+            padding: const EdgeInsets.fromLTRB(6, 10, 6, 9),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 WIcon(icon, size: 20, color: iconColor),
-                const SizedBox(height: 16),
+                const SizedBox(height: 7),
                 Text(
                   title,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: pjs(13.5, w: FontWeight.w800, height: 1.2),
+                  textAlign: TextAlign.center,
+                  style: pjs(12, w: FontWeight.w800, height: 1.2),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   caption,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: pjs(12, color: PC.muted),
+                  textAlign: TextAlign.center,
+                  style: pjs(10.5, color: PC.muted.textTone),
                 ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Sampul profil: foto bila ada, selain itu gradien biru-ungu.
+class ProfileCover extends StatelessWidget {
+  const ProfileCover({super.key, this.path, this.radius = 0});
+
+  final String? path;
+  final double radius;
+
+  static const _gradient = DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF5A8CFC), Color(0xFFC4B5FE)],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = path;
+    Widget child = _gradient;
+    if (p != null && p.isNotEmpty) {
+      Widget err(BuildContext c, Object e, StackTrace? s) => _gradient;
+      child = (kIsWeb || p.startsWith('http'))
+          ? Image.network(p, fit: BoxFit.cover, errorBuilder: err)
+          : Image.file(File(p), fit: BoxFit.cover, errorBuilder: err);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox.expand(child: child),
     );
   }
 }

@@ -1,9 +1,11 @@
+import 'package:wts/core/theme/dark_palette.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Text;
 
 import 'glass_container.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Avatar bulat: foto bila ada, kalau tidak inisial nama.
 /// [glass] = bingkai kaca (profil besar). Di daftar/kartu pakai `glass: false`
@@ -59,7 +61,7 @@ class UserAvatar extends StatelessWidget {
         style: theme.textTheme.headlineMedium?.copyWith(
           fontWeight: FontWeight.w800,
           fontSize: size * 0.34,
-          color: color == null ? null : Colors.white,
+          color: (color == null ? null : Colors.white.textTone).textTone,
         ),
       ),
     );
@@ -69,7 +71,7 @@ class UserAvatar extends StatelessWidget {
       height: size,
       child: ClipOval(
         child: ColoredBox(
-          color: color ?? Colors.transparent,
+          color: (color ?? Colors.transparent).surfaceTone,
           child: imagePath != null ? _photo(imagePath!, fallback) : fallback,
         ),
       ),

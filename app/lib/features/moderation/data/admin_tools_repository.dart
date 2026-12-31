@@ -60,4 +60,7 @@ abstract class AdminToolsRepository {
   });
 
   Future<UserModerationInfo> userInfo(String username);
+
+  /// Naikkan peran akun jadi moderator atau admin (khusus admin, tercatat audit).
+  Future<void> promote({required String username, required UserRole role});
 }

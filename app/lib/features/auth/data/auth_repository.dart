@@ -41,9 +41,8 @@ class VerifyResult {
   final AccountRestriction? restriction;
 }
 
-/// Kontrak akses data autentikasi + profil sendiri. Saat ini diisi
-/// FakeAuthRepository; implementasi Supabase (auth.signInWithOtp, tabel
-/// profiles, RPC delete_my_account, touch_last_login) dibuat kemudian.
+/// Kontrak akses data autentikasi + profil sendiri (implementasi Supabase:
+/// auth.signInWithOtp, tabel profiles, RPC delete_my_account, touch_last_login).
 ///
 /// Masuk dengan email + kata sandi tanpa OTP. OTP dipakai saat daftar,
 /// "Lanjut dengan Google" (email + OTP), dan lupa kata sandi.

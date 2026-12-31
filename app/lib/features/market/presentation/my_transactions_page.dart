@@ -1,4 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/swipe_segmented.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:wts/shared/widgets/glass_sort_menu.dart';
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +14,7 @@ import 'package:wts/core/utils/guard.dart';
 import 'package:wts/features/chat/domain/market_chat.dart';
 import 'package:wts/features/chat/domain/market_chat_repository.dart';
 import 'package:wts/features/chat/presentation/chat_ui.dart';
+import 'package:wts/features/chat/presentation/market_chat_header.dart';
 import 'package:wts/features/chat/presentation/market_chat_providers.dart';
 import 'package:wts/features/market/domain/product.dart';
 import 'package:wts/features/market/presentation/market_providers.dart';
@@ -16,6 +22,7 @@ import 'package:wts/shared/widgets/soft_ui.dart';
 import 'package:wts/shared/models/app_user.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
 import 'package:wts/shared/widgets/dialogs.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 /// Halaman "Transaksi Saya" (ikon tas di beranda Market).
 ///
@@ -30,6 +37,25 @@ class MyTransactionsPage extends ConsumerStatefulWidget {
 }
 
 enum _Group { ongoing, sold, cancelled }
+
+/// Jumlah transaksi COD yang masih berlangsung (kartu "Transaksi aktif" di
+/// Profil). Turunan dari data chat market, jadi ikut berubah otomatis.
+final activeTransactionCountProvider = Provider<int>((ref) {
+  final me = ref.watch(currentUserProvider);
+  final chats = ref.watch(marketChatsProvider).value ?? const <MarketChat>[];
+  return chats
+      .where((c) => c.buyerId == me.id || c.sellerId == me.id)
+      .where((c) => _groupOf(c.status) == _Group.ongoing)
+      .length;
+});
+
+/// Nama tahap = nama status chat (marketStatusLabel).
+final _stageLabels = [
+  marketStatusLabel(MarketChatStatus.agreed),
+  marketStatusLabel(MarketChatStatus.onTheWay),
+  marketStatusLabel(MarketChatStatus.arrived),
+  marketStatusLabel(MarketChatStatus.sold),
+];
 
 _Group _groupOf(MarketChatStatus s) {
   switch (s) {
@@ -63,42 +89,21 @@ Color _statusColor(MarketChatStatus s) {
   }
 }
 
-/// Banyaknya tahap COD yang sudah dilalui (0..4) untuk stepper.
-int _reached(MarketChatStatus s) {
-  switch (s) {
-    case MarketChatStatus.negotiating:
-      return 0;
-    case MarketChatStatus.agreed:
-      return 1;
-    case MarketChatStatus.onTheWay:
-      return 2;
-    case MarketChatStatus.arrived:
-      return 3;
-    case MarketChatStatus.sold:
-      return 4;
-    case MarketChatStatus.cancelled:
-    case MarketChatStatus.closed:
-      return 0;
-  }
-}
-
-/// Nama tahap = nama status chat (marketStatusLabel).
-final _stageLabels = [
-  marketStatusLabel(MarketChatStatus.agreed),
-  marketStatusLabel(MarketChatStatus.onTheWay),
-  marketStatusLabel(MarketChatStatus.arrived),
-  marketStatusLabel(MarketChatStatus.sold),
-];
-
 class _MyTransactionsPageState extends ConsumerState<MyTransactionsPage> {
   int _tab = 0;
 
   static const _groups = [_Group.ongoing, _Group.sold, _Group.cancelled];
-  static final _labels = [
-    'Berlangsung',
-    marketStatusLabel(MarketChatStatus.sold),
-    marketStatusLabel(MarketChatStatus.cancelled),
-  ];
+  static const _labels = ['Berlangsung', 'Selesai', 'Dibatalkan'];
+
+  /// Peran: 0 Semua, 1 Beli, 2 Jual.
+  int _role = 0;
+  final PageController _pager = PageController();
+
+  @override
+  void dispose() {
+    _pager.dispose();
+    super.dispose();
+  }
 
   MarketChatRepository get _repo => ref.read(marketChatRepositoryProvider);
 
@@ -136,165 +141,159 @@ class _MyTransactionsPageState extends ConsumerState<MyTransactionsPage> {
     final products = ref.watch(productsProvider).value ?? const <Product>[];
     final bottom = MediaQuery.paddingOf(context).bottom;
 
-    final all = (chatsAsync.value ?? const <MarketChat>[])
-        .where((c) => c.buyerId == me.id || c.sellerId == me.id)
-        .toList()
-      ..sort((a, b) => b.lastActivityAt.compareTo(a.lastActivityAt));
-    int count(_Group g) => all.where((c) => _groupOf(c.status) == g).length;
-    final list = all.where((c) => _groupOf(c.status) == _groups[_tab]).toList();
+    final mine =
+        (chatsAsync.value ?? const <MarketChat>[])
+            .where((c) => c.buyerId == me.id || c.sellerId == me.id)
+            .toList()
+          ..sort((a, b) => b.lastActivityAt.compareTo(a.lastActivityAt));
+
+    /// Isi satu halaman peran (0 Semua, 1 Beli, 2 Jual).
+    List<MarketChat> listFor(int role) => mine
+        .where(
+          (c) => switch (role) {
+            1 => c.buyerId == me.id,
+            2 => c.sellerId == me.id,
+            _ => true,
+          },
+        )
+        .where((c) => _groupOf(c.status) == _groups[_tab])
+        .toList();
 
     return Scaffold(
-      backgroundColor: MC.bg,
+      backgroundColor: MC.bg.surfaceTone,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            MarketTitleBar(title: 'Transaksi Saya', onBack: () => context.pop()),
-            const SizedBox(height: 40),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: softShadow(.05, 10),
+            MarketTitleBar(
+              title: 'Transaksi Saya',
+              onBack: () => context.pop(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+              child: SwipeSegmented(
+                listenable: _pager,
+                position: () =>
+                    _pager.hasClients && _pager.page != null ? _pager.page! : 0,
+                labels: const ['Semua', 'Beli', 'Jual'],
+                onChanged: (i) => _pager.animateToPage(
+                  i,
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutCubic,
+                ),
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(30, 0, 24, 0),
               child: Row(
                 children: [
-                  for (var i = 0; i < _groups.length; i++)
-                    Expanded(
-                      child: _TabItem(
-                        label: _labels[i],
-                        count: count(_groups[i]),
-                        selected: _tab == i,
-                        onTap: () => setState(() => _tab = i),
+                  Text(
+                    '${listFor(_role).length} transaksi',
+                    style: mt(
+                      size: 13,
+                      weight: FontWeight.w500,
+                      color: MC.slate.textTone,
+                    ),
+                  ),
+                  const Spacer(),
+                  Builder(
+                    builder: (button) => InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () async {
+                        final picked = await showGlassSortMenu<int>(
+                          button,
+                          values: const [0, 1, 2],
+                          selected: _tab,
+                          labelOf: (i) => _labels[i],
+                          accent: MC.orangeDeep.textTone,
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => _tab = picked);
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _labels[_tab],
+                              style: mt(
+                                size: 13,
+                                weight: FontWeight.w600,
+                                color: MC.ink.textTone,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            AppIcon(
+                              FeatureIcons.chevronDown,
+                              size: 20,
+                              color: MC.ink.textTone,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                  ),
                 ],
               ),
             ),
             Expanded(
-              child: chatsAsync.isLoading && all.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
-                  : list.isEmpty
-                      ? const EmptyState(
-                          icon: FeatureIcons.bag,
-                          title: 'Belum ada transaksi',
-                          message:
-                              'Transaksi dari chat market akan muncul di sini.',
-                        )
-                      : ListView(
-                          padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + bottom),
-                          children: [
-                            for (final c in list)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                child: _TransactionCard(
-                                  chat: c,
-                                  me: me,
-                                  product: products
-                                      .where((p) => p.id == c.productId)
-                                      .firstOrNull,
-                                  onOpen: () =>
-                                      context.push('/chat/market/${c.id}'),
-                                  onDeparted: () => guarded(
-                                    context,
-                                    () => _repo.setProgress(
-                                      c.id,
-                                      ChatProgress.departed,
-                                    ),
+              child: PageView.builder(
+                controller: _pager,
+                itemCount: 3,
+                // Bisa digeser juga dengan mouse (web/desktop).
+                scrollBehavior: ScrollConfiguration.of(context)
+                    .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                onPageChanged: (i) => setState(() => _role = i),
+                itemBuilder: (context, role) =>
+                    chatsAsync.isLoading && mine.isEmpty
+                    ? Skeleton.list()
+                    : listFor(role).isEmpty
+                    ? const EmptyState(
+                        icon: FeatureIcons.bag,
+                        mascot: EmptyMascots.noTransactions,
+                        title: 'Belum ada transaksi',
+                        message:
+                            'Transaksi dari chat market akan muncul di sini.',
+                      )
+                    : ListView(
+                        key: PageStorageKey('trx_$role'),
+                        padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + bottom),
+                        children: [
+                          for (final c in listFor(role))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: _TransactionCard(
+                                chat: c,
+                                me: me,
+                                product: products
+                                    .where((p) => p.id == c.productId)
+                                    .firstOrNull,
+                                onOpen: () =>
+                                    context.push('/chat/market/${c.id}'),
+                                onDeparted: () => guarded(
+                                  context,
+                                  () => _repo.setProgress(
+                                    c.id,
+                                    ChatProgress.departed,
                                   ),
-                                  onArrived: () => guarded(
-                                    context,
-                                    () => _repo.setProgress(
-                                      c.id,
-                                      ChatProgress.arrived,
-                                    ),
-                                  ),
-                                  onSold: () => _markSold(c),
-                                  onCancel: () => _cancel(c),
                                 ),
+                                onArrived: () => guarded(
+                                  context,
+                                  () => _repo.setProgress(
+                                    c.id,
+                                    ChatProgress.arrived,
+                                  ),
+                                ),
+                                onSold: () => _markSold(c),
+                                onCancel: () => _cancel(c),
                               ),
-                          ],
-                        ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TabItem extends StatelessWidget {
-  const _TabItem({
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        height: 50,
-        alignment: Alignment.center,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: mt(
-                      size: 13,
-                      weight: selected ? FontWeight.w800 : FontWeight.w600,
-                      color: selected ? AppColors.ink : MC.slateLight,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFFDDE8FC)
-                          : const Color(0xFFEEF1F6),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '$count',
-                      style: mt(
-                        size: 11,
-                        weight: FontWeight.w700,
-                        color: selected ? MC.blue : MC.slate,
+                            ),
+                        ],
                       ),
-                    ),
-                  ),
-                ],
               ),
             ),
-            if (selected)
-              Positioned(
-                left: 6,
-                right: 6,
-                bottom: 0,
-                child: Container(
-                  height: 3,
-                  decoration: BoxDecoration(
-                    color: MC.blue,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -328,7 +327,6 @@ class _TransactionCard extends StatelessWidget {
     final c = chat;
     final isSeller = c.sellerId == me.id;
     final other = userById(c.otherId(me.id));
-    final role = isSeller ? 'Penjual' : 'Pembeli';
     final price = c.agreedPrice ?? product?.price ?? 0;
     final statusColor = _statusColor(c.status);
     final negotiating = c.status == MarketChatStatus.negotiating;
@@ -343,8 +341,8 @@ class _TransactionCard extends StatelessWidget {
           flex: 3,
           child: _SoftButton(
             label: offer != null ? 'Lihat Tawaran' : 'Buka Chat',
-            background: const Color(0xFFEFF6FF),
-            color: MC.blue,
+            background: Color(0xFFEFF6FF).surfaceTone,
+            color: MC.blue.textTone,
             onTap: onOpen,
           ),
         ),
@@ -354,7 +352,7 @@ class _TransactionCard extends StatelessWidget {
         Expanded(
           child: _SoftButton(
             label: 'Batalkan',
-            background: Colors.white,
+            background: Colors.white.surfaceTone,
             color: AppColors.danger,
             border: const Color(0xFFF5B5B5),
             onTap: onCancel,
@@ -365,9 +363,9 @@ class _TransactionCard extends StatelessWidget {
       actions.add(
         Expanded(
           child: _SoftButton(
-            label: 'Buka Chat',
-            background: const Color(0xFFF1F5F9),
-            color: AppColors.ink,
+            label: 'Chat ${firstName(other)}',
+            background: Color(0xFFEFF2F8).surfaceTone,
+            color: AppColors.ink.textTone,
             onTap: onOpen,
           ),
         ),
@@ -377,37 +375,47 @@ class _TransactionCard extends StatelessWidget {
       Widget? primary;
       final iDeparted = c.departed.containsKey(me.id);
       final iArrived = c.arrived.containsKey(me.id);
-      // Tombol "Berangkat" baru aktif 1 jam sebelum waktu temu (aturan chat).
-      final opensAt = c.meetAt?.subtract(const Duration(hours: 1));
-      final canDepart = opensAt == null || !DateTime.now().isBefore(opensAt);
+      // Tombol "Berangkat" baru aktif 3 jam sebelum waktu temu (aturan chat).
+      final opensAt = c.departOpensAt;
+      final canDepart = c.canDepart;
       if (!iDeparted &&
           !iArrived &&
           (c.status == MarketChatStatus.agreed ||
               c.status == MarketChatStatus.onTheWay)) {
         primary = canDepart
             ? _SoftButton(
-                label: 'Saya berangkat',
-                background: MC.blue,
+                label: 'Update Status COD',
+                background: MC.blue.surfaceTone,
                 color: Colors.white,
-                onTap: onDeparted,
+                onTap: () => _confirmThen(
+                  context,
+                  'Saya berangkat?',
+                  'Pihak lain akan diberi tahu bahwa kamu sudah berangkat.',
+                  onDeparted,
+                ),
               )
             : _SoftButton(
-                label: 'Berangkat aktif ${slotLabel(opensAt)}',
-                background: const Color(0xFFE5E9F0),
-                color: MC.slate,
+                label: 'Berangkat aktif ${slotLabel(opensAt!)}',
+                background: Color(0xFFE5E9F0).surfaceTone,
+                color: MC.slate.textTone,
                 onTap: onOpen,
               );
       } else if (!iArrived) {
         primary = _SoftButton(
-          label: 'Saya sudah sampai',
-          background: MC.blue,
+          label: 'Update Status COD',
+          background: MC.blue.surfaceTone,
           color: Colors.white,
-          onTap: onArrived,
+          onTap: () => _confirmThen(
+            context,
+            'Saya sudah sampai?',
+            'Pihak lain akan diberi tahu bahwa kamu sudah di titik temu.',
+            onArrived,
+          ),
         );
       } else if (isSeller) {
         primary = _SoftButton(
-          label: 'Tandai terjual',
-          background: MC.blue,
+          label: 'Update Status COD',
+          background: MC.blue.surfaceTone,
           color: Colors.white,
           onTap: onSold,
         );
@@ -421,7 +429,7 @@ class _TransactionCard extends StatelessWidget {
         Expanded(
           child: _SoftButton(
             label: 'Beri penilaian',
-            background: MC.blue,
+            background: MC.blue.surfaceTone,
             color: Colors.white,
             onTap: onOpen,
           ),
@@ -432,10 +440,9 @@ class _TransactionCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Colors.white.surfaceTone,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFEEF0F4)),
-        boxShadow: softShadow(.05, 14),
+        border: Border.all(color: Color(0xFFEEF0F4).lineTone),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,7 +457,11 @@ class _TransactionCard extends StatelessWidget {
                   height: 64,
                   child: product == null
                       ? const PeachPlaceholder(circle: 30, iconSize: 20)
-                      : ProductMedia(product: product!, circle: 30, iconSize: 20, thumb: true),
+                      : ProductMedia(
+                          product: product!,
+                          circle: 30,
+                          iconSize: 20,
+                        ),
                 ),
               ),
               const SizedBox(width: 14),
@@ -465,19 +476,19 @@ class _TransactionCard extends StatelessWidget {
                       style: mt(
                         size: 14,
                         weight: FontWeight.w800,
-                        color: AppColors.ink,
+                        color: AppColors.ink.textTone,
                         height: 1.25,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Sebagai $role · ${other.name}',
+                      '${isSeller ? 'Jual' : 'Beli'} · ${other.name}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: mt(
                         size: 12,
                         weight: FontWeight.w500,
-                        color: MC.slate,
+                        color: MC.slate.textTone,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -489,12 +500,12 @@ class _TransactionCard extends StatelessWidget {
                             style: mt(
                               size: 14,
                               weight: FontWeight.w800,
-                              color: MC.orange,
+                              color: MC.orange.textTone,
                             ),
                           ),
                         ),
                         ToneStatusPill(
-                          label: marketStatusLabel(c.status),
+                          label: _txStatusLabel(c),
                           color: statusColor,
                         ),
                       ],
@@ -504,14 +515,9 @@ class _TransactionCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Divider(height: 1, color: MC.line.withValues(alpha: .7)),
-          const SizedBox(height: 14),
-          _Stepper(
-            reached: _reached(c.status),
-            waiting: negotiating,
-            ended: ended,
-          ),
+          const SizedBox(height: 6),
+          const SizedBox(height: 6),
+          _Stepper(chat: c, ended: ended),
           const SizedBox(height: 14),
           _InfoBar(chat: c, product: product, onTap: onOpen),
           if (actions.isNotEmpty) ...[
@@ -542,10 +548,12 @@ class _SoftButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: background,
+      color: background.surfaceTone,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: border == null ? BorderSide.none : BorderSide(color: border!),
+        side: border == null
+            ? BorderSide.none
+            : BorderSide(color: border!.lineTone),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
@@ -589,11 +597,11 @@ class _InfoBar extends StatelessWidget {
         icon = FeatureIcons.clock;
         text = o == null
             ? 'Negosiasi berlangsung'
-            : 'Tawaran ${formatRp(o.price)} · berlaku ${remaining(o.expiresAt)}';
+            : 'Kesepakatanmu berlaku ${remaining(o.expiresAt)}';
       case MarketChatStatus.agreed:
       case MarketChatStatus.onTheWay:
       case MarketChatStatus.arrived:
-        icon = FeatureIcons.pin;
+        icon = FeatureIcons.calendar;
         final at = c.meetAt;
         final place = c.place ?? product?.meetingPoint ?? '-';
         text = at == null
@@ -614,7 +622,7 @@ class _InfoBar extends StatelessWidget {
         text = 'Chat ditutup';
     }
     return Material(
-      color: const Color(0xFFEEF3FE),
+      color: Color(0xFFEEF3FE).surfaceTone,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -623,7 +631,7 @@ class _InfoBar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           child: Row(
             children: [
-              AppIcon(icon, size: 19, color: MC.blue),
+              AppIcon(icon, size: 19, color: MC.blue.textTone),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -633,11 +641,15 @@ class _InfoBar extends StatelessWidget {
                   style: mt(
                     size: 12.5,
                     weight: FontWeight.w600,
-                    color: AppColors.ink,
+                    color: AppColors.ink.textTone,
                   ),
                 ),
               ),
-              const AppIcon(FeatureIcons.chevronRight, size: 20, color: MC.slate),
+              AppIcon(
+                FeatureIcons.chevronRight,
+                size: 20,
+                color: MC.slate.textTone,
+              ),
             ],
           ),
         ),
@@ -646,115 +658,68 @@ class _InfoBar extends StatelessWidget {
   }
 }
 
-/// Stepper 4 tahap (nama tahap = nama status chat): Sepakat -> Berangkat ->
-/// Sampai -> Terjual. [reached] = jumlah tahap yang sudah dilalui (0..4).
+/// Label status di kartu (desain): Terjadwal, Menunggu jawaban, dst.
+String _txStatusLabel(MarketChat c) {
+  switch (c.status) {
+    case MarketChatStatus.negotiating:
+      return c.pendingOffer != null ? 'Menunggu jawaban' : 'Negosiasi';
+    case MarketChatStatus.agreed:
+      return 'Terjadwal';
+    case MarketChatStatus.onTheWay:
+      return 'Dalam perjalanan';
+    case MarketChatStatus.arrived:
+      return 'Sudah sampai';
+    case MarketChatStatus.sold:
+      return 'Selesai';
+    case MarketChatStatus.cancelled:
+      return 'Dibatalkan';
+    case MarketChatStatus.closed:
+      return 'Ditutup';
+  }
+}
+
+Future<void> _confirmThen(
+  BuildContext context,
+  String title,
+  String message,
+  VoidCallback action,
+) async {
+  final ok = await confirmDialog(
+    context,
+    title: title,
+    message: message,
+    confirmLabel: 'Ya',
+  );
+  if (ok) action();
+}
+
+/// Stepper 4 tahap bermaskot (sama dengan yang di ruang chat market).
 class _Stepper extends StatelessWidget {
-  const _Stepper({
-    required this.reached,
-    required this.waiting,
-    required this.ended,
-  });
+  const _Stepper({required this.chat, required this.ended});
 
-  final int reached;
-  final bool waiting;
+  final MarketChat chat;
   final bool ended;
-
-  static const _amber = AppColors.warning;
 
   @override
   Widget build(BuildContext context) {
-    final active = waiting ? _amber : MC.blue;
-    final n = _stageLabels.length;
-    return Column(
-      children: [
-        SizedBox(
-          height: 24,
-          child: Row(
-            children: [
-              for (var i = 0; i < n; i++) ...[
-                _node(i, active),
-                if (i < n - 1)
-                  Expanded(
-                    child: Container(
-                      height: 3,
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      decoration: BoxDecoration(
-                        color: i < reached - 1 && !ended
-                            ? MC.blue
-                            : const Color(0xFFE2E8F5),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-              ],
-            ],
-          ),
+    final stage = DealStage.of(chat);
+    // Transaksi batal/ditutup tanpa terjual: semua maskot abu-abu.
+    final cancelled = ended && chat.soldAt == null;
+    final active = chat.status == MarketChatStatus.negotiating
+        ? AppColors.warning
+        : MC.blue;
+    return StageStepper(
+      fractions: cancelled ? const <double>[0, 0, 0, 0] : stage.fractions,
+      label: (i) => Text(
+        _stageLabels[i],
+        style: mt(
+          size: 11.5,
+          weight: !cancelled && i == stage.current
+              ? FontWeight.w700
+              : FontWeight.w500,
+          color: !cancelled && i <= stage.current ? active : MC.slateLight,
         ),
-        const SizedBox(height: 4),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (var i = 0; i < n; i++)
-              Text(
-                _stageLabels[i],
-                style: mt(
-                  size: 11,
-                  weight: i == reached && !ended
-                      ? FontWeight.w700
-                      : FontWeight.w500,
-                  color: ended
-                      ? MC.slateLight
-                      : (i <= reached ? active : MC.slateLight),
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _node(int i, Color active) {
-    const size = 24.0;
-    if (ended) return _ring(size, const Color(0xFFCBD5E1), null);
-    if (i < reached) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: const BoxDecoration(color: MC.blue, shape: BoxShape.circle),
-        child: const AppIcon(FeatureIcons.check, size: 15, color: Colors.white),
-      );
-    }
-    if (i == reached) {
-      return _ring(
-        size,
-        active,
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: active, shape: BoxShape.circle),
-        ),
-      );
-    }
-    return _ring(
-      size,
-      MC.blue,
-      i == _stageLabels.length - 1
-          ? const AppIcon(FeatureIcons.bag, size: 12, color: MC.blue)
-          : null,
-    );
-  }
-
-  Widget _ring(double size, Color color, Widget? inner) {
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-        border: Border.all(color: color, width: 2.4),
       ),
-      child: inner,
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../shared/widgets/app_icons.dart';
 import '../../../../core/theme/app_type.dart';
+import 'package:wts/shared/widgets/wts_logo.dart';
 
 /// Warna layar autentikasi, diambil dari desain.
 abstract final class AuthColors {
@@ -426,6 +427,26 @@ class AuthSelectField extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// Logo "W" + tulisan "wts." (tulisan dibuat dengan teks, titik oranye).
+/// Maskot ilustrasi layar auth (aset webp). Bila berkas tidak ada, ruangnya
+/// tetap dipertahankan supaya tata letak tidak bergeser.
+class AuthMascot extends StatelessWidget {
+  const AuthMascot(this.asset, {super.key, this.height = 150});
+
+  final String asset;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      asset,
+      height: height,
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (_, _, _) => SizedBox(height: height),
+    );
+  }
+}
+
 class WtsWordmark extends StatelessWidget {
   const WtsWordmark({super.key, this.iconWidth = 53, this.fontSize = 31});
 
@@ -438,11 +459,7 @@ class WtsWordmark extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Image.asset(
-          'assets/images/logo_wts.png',
-          width: iconWidth,
-          filterQuality: FilterQuality.high,
-        ),
+        WtsLogo(mark: true, width: iconWidth),
         const SizedBox(width: 3),
         Padding(
           padding: EdgeInsets.only(bottom: iconWidth * 0.02),

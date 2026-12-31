@@ -1,4 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/motion.dart';
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:wts/shared/widgets/glass_surface.dart';
+import 'package:wts/shared/widgets/wts_back_button.dart';
+import 'package:wts/shared/widgets/liquid_glass.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,14 +16,19 @@ import 'package:wts/features/market/presentation/market_providers.dart';
 import 'package:wts/shared/widgets/soft_ui.dart';
 import 'package:wts/features/market/presentation/product_card.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
-const _kTabs = <String>['Semua', 'Jual', 'Sewa', 'Gratis'];
+const _kTabs = <String>['Semua', 'Dijual', 'Disewakan', 'Gratis'];
+
 const _kTabTypes = <ListingType?>[
   null,
   ListingType.sell,
   ListingType.rent,
   ListingType.free,
 ];
+
+int _tabOf(MarketFilter f) =>
+    _kTabTypes.indexOf(f.type).clamp(0, _kTabs.length - 1);
 
 /// Pencarian Market: riwayat & populer -> saran saat mengetik -> hasil.
 class MarketSearchPage extends ConsumerStatefulWidget {
@@ -152,60 +163,65 @@ class _MarketSearchPageState extends ConsumerState<MarketSearchPage> {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       child: Row(
         children: [
-          RoundIconButton(
-            icon: FeatureIcons.chevronLeft,
-            iconSize: 20,
-            size: 48,
-            onTap: () => context.pop(),
-          ),
+          WtsBackButton(onTap: () => context.pop()),
           const SizedBox(width: 10),
           Expanded(
-            child: Container(
-              height: 50,
-              padding: const EdgeInsets.only(left: 16, right: 12),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .95),
-                borderRadius: BorderRadius.circular(25),
-                boxShadow: softShadow(.10, 16),
-              ),
-              child: Row(
-                children: [
-                  const AppIcon(FeatureIcons.search, size: 22, color: MC.ink),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      focusNode: _focus,
-                      textInputAction: TextInputAction.search,
-                      cursorColor: MC.blue,
-                      onChanged: (_) => setState(() => _submitted = false),
-                      onSubmitted: _submit,
-                      style: mt(size: 14, weight: FontWeight.w600, color: AppColors.ink),
-                      decoration: InputDecoration(
-                        isCollapsed: true,
-                        border: InputBorder.none,
-                        hintText: 'Cari barang, buku, alat praktik',
-                        hintStyle: mt(
-                          size: 14,
-                          weight: FontWeight.w500,
-                          color: MC.slate,
+            child: Morph(
+              tag: 'market-search',
+              icon: Icons.search,
+              child: LiquidGlass(
+                child: Container(
+                  height: 50,
+                  padding: const EdgeInsets.only(left: 16, right: 12),
+                  child: Row(
+                    children: [
+                      AppIcon(
+                        FeatureIcons.search,
+                        size: 22,
+                        color: MC.ink.textTone,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          focusNode: _focus,
+                          textInputAction: TextInputAction.search,
+                          cursorColor: MC.blue,
+                          onChanged: (_) => setState(() => _submitted = false),
+                          onSubmitted: _submit,
+                          style: mt(
+                            size: 14,
+                            weight: FontWeight.w600,
+                            color: AppColors.ink.textTone,
+                          ),
+                          decoration: InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                            hintText: 'Cari barang, buku, alat praktik',
+                            hintStyle: mt(
+                              size: 14,
+                              weight: FontWeight.w500,
+                              color: MC.slate.textTone,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                      if (hasText && _focus.hasFocus)
+                        GestureDetector(
+                          onTap: _clear,
+                          behavior: HitTestBehavior.opaque,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 8),
+                            child: AppIcon(
+                              FeatureIcons.circleX,
+                              size: 24,
+                              color: MC.ink.textTone,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (hasText && _focus.hasFocus)
-                    GestureDetector(
-                      onTap: _clear,
-                      behavior: HitTestBehavior.opaque,
-                      child: const Padding(
-                        padding: EdgeInsets.only(left: 8),
-                        child: AppIcon(FeatureIcons.circleX,
-                          size: 24,
-                          color: MC.ink,
-                        ),
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
           ),
@@ -228,9 +244,12 @@ class _MarketSearchPageState extends ConsumerState<MarketSearchPage> {
                       width: 12,
                       height: 12,
                       decoration: BoxDecoration(
-                        color: MC.orange,
+                        color: MC.orange.surfaceTone,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
+                        border: Border.all(
+                          color: Colors.white.lineTone,
+                          width: 2,
+                        ),
                       ),
                     ),
                   ),
@@ -251,13 +270,8 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: child,
+    return GlassSurface(
+      child: SizedBox(width: double.infinity, child: child),
     );
   }
 }
@@ -278,14 +292,22 @@ class _Idle extends ConsumerWidget {
             children: [
               Text(
                 'Pencarian terakhir',
-                style: mt(size: 15, weight: FontWeight.w800, color: AppColors.ink),
+                style: mt(
+                  size: 15,
+                  weight: FontWeight.w800,
+                  color: AppColors.ink.textTone,
+                ),
               ),
               const Spacer(),
               GestureDetector(
                 onTap: () => ref.read(recentSearchesProvider.notifier).clear(),
                 child: Text(
                   'Hapus semua',
-                  style: mt(size: 13, weight: FontWeight.w700, color: MC.blue),
+                  style: mt(
+                    size: 13,
+                    weight: FontWeight.w700,
+                    color: MC.blue.textTone,
+                  ),
                 ),
               ),
             ],
@@ -301,12 +323,16 @@ class _Idle extends ConsumerWidget {
                     Container(
                       width: 30,
                       height: 30,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFEEF1F6),
+                      decoration: BoxDecoration(
+                        color: Color(0xFFEEF1F6).surfaceTone,
                         shape: BoxShape.circle,
                       ),
                       child: Center(
-                        child: const AppIcon(FeatureIcons.clock, size: 16, color: MC.slate),
+                        child: AppIcon(
+                          FeatureIcons.clock,
+                          size: 16,
+                          color: MC.slate.textTone,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -318,7 +344,7 @@ class _Idle extends ConsumerWidget {
                         style: mt(
                           size: 14,
                           weight: FontWeight.w600,
-                          color: AppColors.ink,
+                          color: AppColors.ink.textTone,
                         ),
                       ),
                     ),
@@ -326,11 +352,12 @@ class _Idle extends ConsumerWidget {
                       onTap: () =>
                           ref.read(recentSearchesProvider.notifier).remove(q),
                       behavior: HitTestBehavior.opaque,
-                      child: const Padding(
+                      child: Padding(
                         padding: EdgeInsets.all(6),
-                        child: AppIcon(FeatureIcons.close,
+                        child: AppIcon(
+                          FeatureIcons.close,
                           size: 18,
-                          color: MC.slateLight,
+                          color: MC.slateLight.textTone,
                         ),
                       ),
                     ),
@@ -342,7 +369,11 @@ class _Idle extends ConsumerWidget {
         ],
         Text(
           'Pencarian populer',
-          style: mt(size: 15, weight: FontWeight.w800, color: AppColors.ink),
+          style: mt(
+            size: 15,
+            weight: FontWeight.w800,
+            color: AppColors.ink.textTone,
+          ),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -356,15 +387,19 @@ class _Idle extends ConsumerWidget {
                   height: 38,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE9F1FE),
+                    color: Color(0xFFE9F1FE).surfaceTone,
                     borderRadius: BorderRadius.circular(19),
-                    border: Border.all(color: const Color(0xFFD3E1F8)),
+                    border: Border.all(color: Color(0xFFD3E1F8).lineTone),
                   ),
                   child: Center(
                     widthFactor: 1,
                     child: Text(
                       q,
-                      style: mt(size: 13, weight: FontWeight.w600, color: AppColors.ink),
+                      style: mt(
+                        size: 13,
+                        weight: FontWeight.w600,
+                        color: AppColors.ink.textTone,
+                      ),
                     ),
                   ),
                 ),
@@ -405,13 +440,14 @@ class _Suggestions extends ConsumerWidget {
                   Container(
                     width: 44,
                     height: 44,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEFF2F8),
+                    decoration: BoxDecoration(
+                      color: Color(0xFFEFF2F8).surfaceTone,
                       shape: BoxShape.circle,
                     ),
-                    child: const AppIcon(FeatureIcons.search,
+                    child: AppIcon(
+                      FeatureIcons.search,
                       size: 24,
-                      color: Color(0xFF5B6B8C),
+                      color: Color(0xFF5B6B8C).textTone,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -426,7 +462,7 @@ class _Suggestions extends ConsumerWidget {
                             style: mt(
                               size: 14,
                               weight: FontWeight.w800,
-                              color: AppColors.ink,
+                              color: AppColors.ink.textTone,
                             ),
                           ),
                           TextSpan(
@@ -436,7 +472,7 @@ class _Suggestions extends ConsumerWidget {
                             style: mt(
                               size: 14,
                               weight: FontWeight.w500,
-                              color: AppColors.ink,
+                              color: AppColors.ink.textTone,
                             ),
                           ),
                         ],
@@ -448,11 +484,12 @@ class _Suggestions extends ConsumerWidget {
                   GestureDetector(
                     onTap: () => onFill(s),
                     behavior: HitTestBehavior.opaque,
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.all(8),
-                      child: AppIcon(FeatureIcons.arrowUpLeft,
+                      child: AppIcon(
+                        FeatureIcons.arrowUpLeft,
                         size: 20,
-                        color: MC.blue,
+                        color: MC.blue.textTone,
                       ),
                     ),
                   ),
@@ -477,7 +514,7 @@ class _Results extends ConsumerWidget {
     final hasMore = ref.watch(
       searchFeedProvider.select((a) => a.value?.hasMore ?? false),
     );
-    final tab = _kTabTypes.indexOf(filter.type).clamp(0, _kTabs.length - 1);
+    final tab = _tabOf(filter);
     final bottom = MediaQuery.paddingOf(context).bottom;
 
     return Column(
@@ -489,6 +526,7 @@ class _Results extends ConsumerWidget {
             index: tab,
             height: 44,
             fontSize: 14,
+            selectedColor: MC.orangeDeep,
             onChanged: (i) =>
                 ref.read(searchFilterProvider.notifier).setType(_kTabTypes[i]),
           ),
@@ -496,16 +534,23 @@ class _Results extends ConsumerWidget {
         const _ActiveFilterChips(),
         Expanded(
           child: results.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => ErrorState(
-              onRetry: () => ref.invalidate(searchFeedProvider),
-            ),
+            loading: () => Skeleton.grid(),
+            error: (e, _) =>
+                ErrorState(onRetry: () => ref.invalidate(searchFeedProvider)),
             data: (list) {
               if (list.isEmpty) {
-                return const EmptyState(
-                  icon: FeatureIcons.search,
-                  title: 'Barang tidak ditemukan',
-                  message: 'Coba kata kunci lain atau ubah filter.',
+                return EmptyState(
+                  mascot: EmptyMascots.search,
+                  title: 'Pencarian Tidak Ditemukan',
+                  message: 'Coba gunakan kata kunci lain atau hapus filter yang sedang aktif.',
+                  actionLabel: 'Hapus filter',
+                  outlined: true,
+                  onAction: () {
+                    final q = ref.read(searchFilterProvider).query;
+                    ref
+                        .read(searchFilterProvider.notifier)
+                        .replace(MarketFilter(query: q));
+                  },
                 );
               }
               return NotificationListener<ScrollNotification>(
@@ -517,43 +562,57 @@ class _Results extends ConsumerWidget {
                   return false;
                 },
                 child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                      child: Text(
-                        hasMore ? '${list.length}+ barang' : '${list.length} barang',
-                        style: mt(
-                          size: 13,
-                          weight: FontWeight.w500,
-                          color: MC.slate,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                        child: Text(
+                          '${list.length} barang',
+                          style: mt(
+                            size: 13,
+                            weight: FontWeight.w500,
+                            color: MC.slate.textTone,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(12, 0, 12, 24 + bottom),
-                    sliver: SliverGrid(
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 6,
-                        crossAxisSpacing: 6,
-                        mainAxisExtent: kCardExtentWithPill,
-                      ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, i) => ProductCard(
-                          product: list[i],
-                          showTypePill: true,
-                          highlight: query,
-                          onTap: () =>
-                              context.push('/market/product/${list[i].id}'),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(12, 0, 12, 24 + bottom),
+                      sliver: SliverGrid(
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 6,
+                              crossAxisSpacing: 6,
+                              mainAxisExtent: kCardExtentPlain,
+                            ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, i) => ProductCard(
+                            product: list[i],
+                            highlight: query,
+                            onTap: () =>
+                                context.push('/market/product/${list[i].id}'),
+                          ),
+                          childCount: list.length,
                         ),
-                        childCount: list.length,
                       ),
                     ),
-                  ),
-                ],
+                    if (hasMore)
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: 32),
+                          child: Center(
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               );
             },
@@ -603,11 +662,22 @@ List<_ChipData> _chipsOf(
     if (f.onlyAvailable)
       _ChipData('Tersedia', () => upd((d) => d.copyWith(onlyAvailable: false))),
     if (f.onlyNegotiable)
-      _ChipData('Bisa nego', () => upd((d) => d.copyWith(onlyNegotiable: false))),
+      _ChipData(
+        'Bisa nego',
+        () => upd((d) => d.copyWith(onlyNegotiable: false)),
+      ),
+    if (f.onlyFixedPrice)
+      _ChipData(
+        'Harga pas',
+        () => upd((d) => d.copyWith(onlyFixedPrice: false)),
+      ),
     if (f.onlyMine)
       _ChipData('Produk saya', () => upd((d) => d.copyWith(onlyMine: false))),
     if (f.sort != MarketSort.newest)
-      _ChipData(f.sort.label, () => upd((d) => d.copyWith(sort: MarketSort.newest))),
+      _ChipData(
+        f.sort.label,
+        () => upd((d) => d.copyWith(sort: MarketSort.newest)),
+      ),
   ];
 }
 
@@ -646,6 +716,7 @@ class _ActiveFilterChips extends ConsumerWidget {
                 maxPrice: null,
                 onlyAvailable: false,
                 onlyNegotiable: false,
+                onlyFixedPrice: false,
                 onlyMine: false,
                 sort: MarketSort.newest,
               ),
@@ -655,7 +726,11 @@ class _ActiveFilterChips extends ConsumerWidget {
               child: Center(
                 child: Text(
                   'Hapus semua',
-                  style: mt(size: 14, weight: FontWeight.w700, color: MC.blue),
+                  style: mt(
+                    size: 14,
+                    weight: FontWeight.w700,
+                    color: MC.blue.textTone,
+                  ),
                 ),
               ),
             ),
@@ -681,19 +756,23 @@ class _FilterChip extends StatelessWidget {
         height: 40,
         padding: const EdgeInsets.only(left: 16, right: 12),
         decoration: BoxDecoration(
-          color: MC.blueSoft,
+          color: MC.blueSoft.surfaceTone,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: const Color(0xFFDCE5FB)),
+          border: Border.all(color: Color(0xFFDCE5FB).lineTone),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               label,
-              style: mt(size: 14, weight: FontWeight.w600, color: MC.ink),
+              style: mt(
+                size: 14,
+                weight: FontWeight.w600,
+                color: MC.ink.textTone,
+              ),
             ),
             const SizedBox(width: 8),
-            const XMark(size: 11, color: MC.blue),
+            XMark(size: 11, color: MC.blue.textTone),
           ],
         ),
       ),

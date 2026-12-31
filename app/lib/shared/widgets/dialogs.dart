@@ -1,7 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:flutter/services.dart';
 import 'package:wts/core/theme/app_colors.dart';
 import 'package:wts/shared/widgets/common_widgets.dart';
+import 'glass_sheet.dart';
+import 'wts_dialog.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 Future<bool> confirmDialog(
   BuildContext context, {
@@ -11,25 +15,13 @@ Future<bool> confirmDialog(
   String cancelLabel = 'Batal',
   bool destructive = false,
 }) async {
-  final result = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text(cancelLabel),
-        ),
-        FilledButton(
-          style: destructive
-              ? FilledButton.styleFrom(backgroundColor: AppColors.danger)
-              : null,
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
+  final result = await showGlassConfirm(
+    context,
+    title: title,
+    message: message,
+    confirmLabel: confirmLabel,
+    cancelLabel: cancelLabel,
+    destructive: destructive,
   );
   return result ?? false;
 }
@@ -40,16 +32,46 @@ Future<String?> pickReasonDialog(
   required String title,
   required List<String> reasons,
 }) {
-  return showDialog<String>(
+  return showGlassDialog<String>(
     context: context,
-    builder: (ctx) => SimpleDialog(
-      title: Text(title),
-      children: [
-        for (final r in reasons)
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(ctx).pop(r),
-            child: Text(r),
-          ),
+    builder: (ctx) => WtsDialog(
+      title: title,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final r in reasons)
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => Navigator.of(ctx).pop(r),
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
+                ),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Color(0xFFDDE3F3).lineTone),
+                ),
+                child: Text(
+                  r,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink.textTone,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        WtsDialogButton(
+          label: 'Batal',
+          style: WtsDialogButtonStyle.outlinePrimary,
+          onPressed: () => Navigator.of(ctx).pop(),
+        ),
       ],
     ),
   );
@@ -67,7 +89,7 @@ Future<String?> textInputDialog(
   List<TextInputFormatter>? formatters,
   String? Function(String value)? validator,
 }) {
-  return showDialog<String>(
+  return showGlassDialog<String>(
     context: context,
     builder: (ctx) => _TextInputDialog(
       title: title,
@@ -129,39 +151,28 @@ class _TextInputDialogState extends State<_TextInputDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (widget.message != null) ...[
-            Text(
-              widget.message!,
-              style: const TextStyle(color: AppColors.muted),
-            ),
-            const SizedBox(height: 12),
-          ],
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            keyboardType: widget.keyboardType,
-            inputFormatters: widget.formatters,
-            onSubmitted: (_) => _submit(),
-            decoration: glassInput(
-              hint: widget.hint,
-              prefixText: widget.prefixText,
-              errorText: _error,
-            ),
-          ),
-        ],
+    return WtsDialog(
+      title: widget.title,
+      message: widget.message,
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: widget.keyboardType,
+        inputFormatters: widget.formatters,
+        onSubmitted: (_) => _submit(),
+        decoration: glassInput(
+          hint: widget.hint,
+          prefixText: widget.prefixText,
+          errorText: _error,
+        ),
       ),
       actions: [
-        TextButton(
+        WtsDialogButton(
+          label: 'Batal',
+          style: WtsDialogButtonStyle.outlinePrimary,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
         ),
-        FilledButton(onPressed: _submit, child: Text(widget.confirmLabel)),
+        WtsDialogButton(label: widget.confirmLabel, onPressed: _submit),
       ],
     );
   }

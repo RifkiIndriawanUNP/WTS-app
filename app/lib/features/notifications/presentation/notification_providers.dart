@@ -4,7 +4,7 @@ import 'package:wts/core/supabase/supabase_providers.dart';
 import 'package:wts/features/notifications/data/supabase_notification_repository.dart';
 import 'package:wts/features/notifications/domain/app_notification.dart';
 
-/// Online (Supabase). Preview memakai override berisi FakeNotificationRepository.
+/// Notifikasi (Supabase).
 ///
 /// Dibangun ulang saat akun berganti supaya data akun lama tidak terbawa.
 final notificationRepositoryProvider = Provider<NotificationRepository>(

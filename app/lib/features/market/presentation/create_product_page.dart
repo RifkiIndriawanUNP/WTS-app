@@ -1,5 +1,9 @@
+import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:wts/core/services/upload_queue.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,16 +13,42 @@ import 'package:wts/core/theme/app_colors.dart';
 import 'package:wts/core/utils/format.dart';
 import 'package:wts/core/utils/guard.dart';
 import 'package:wts/features/market/domain/product.dart';
-import 'package:wts/features/market/presentation/market_providers.dart';
 import 'package:wts/shared/widgets/soft_ui.dart';
+
+import '../../../shared/widgets/photo_source_sheet.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
 
 const int _kMaxPhotos = 10;
 const double _kTile = 95;
 
-/// Formulir "Tambah Barang" (2 langkah). Aturan, kolom, dan validasinya sama
-/// dengan formulir lama: foto 1-10, jenis Jual/Sewa, kategori, kondisi,
-/// kekurangan (wajib untuk barang bekas), harga, satuan & deposit (sewa),
-/// deskripsi, titik temu COD, harga bisa nego, dan pernyataan barang terlarang.
+/// Serah terima "Barang besar" disimpan sebagai titik temu "Luar Kampus".
+const String _kBigItem = 'Luar Kampus';
+
+/// Urutan kategori mengikuti desain; 4 pertama tampil, sisanya lewat "+".
+final List<String> _kCategoryOrder = [
+  for (final c in const ['IoT', 'Elektronik', 'Buku/Modul', 'Perlengkapan Kos'])
+    if (kProductCategories.contains(c)) c,
+  for (final c in kProductCategories)
+    if (!const [
+      'IoT',
+      'Elektronik',
+      'Buku/Modul',
+      'Perlengkapan Kos',
+    ].contains(c))
+      c,
+];
+
+/// Satu foto di formulir (bytes yang dipilih dari galeri/kamera).
+class _Photo {
+  const _Photo.bytes(this.bytes);
+  final Uint8List bytes;
+}
+
+/// Formulir "Posting Barang" (2 langkah). Jenis: Dijual / Disewakan / Gratis (harga Rp 0).
+/// Aturan lama tetap: foto 1-5, kategori, kondisi, minus (wajib diisi bila
+/// ada), harga, satuan & deposit (sewa), deskripsi, serah terima COD,
+/// bisa nego / harga pas, dan pernyataan barang terlarang.
 class CreateProductPage extends ConsumerStatefulWidget {
   const CreateProductPage({super.key});
 
@@ -35,26 +65,64 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
   final _usage = TextEditingController();
 
   int _step = 0;
-  ListingType _type = ListingType.sell;
-  ItemCondition _condition = ItemCondition.used;
+
+  /// 0 Dijual, 1 Disewakan, 2 Gratis.
+  int _kind = 0;
+  bool _used = true;
+  bool _hasDefect = true;
   String _category = kProductCategories.first;
+  bool _allCategories = false;
   String _rentUnit = kRentUnits.first;
+  bool _bigItem = false;
   String _meetingPoint = kMeetingPoints.first;
   bool _negotiable = true;
   bool _agreed = false;
-  bool _saving = false;
   bool _submitted = false;
 
   final ImagePicker _picker = ImagePicker();
-  final List<Uint8List> _selectedPhotos = [];
+  final List<_Photo> _selectedPhotos = [];
 
-  int get _photos => _selectedPhotos.length;
-  bool get _isRent => _type == ListingType.rent;
-  bool get _isFree => _type == ListingType.free;
-
-  /// Jasa: tidak ada kondisi baru/bekas dan tidak ada kekurangan barang.
   bool get _isService => _category == 'Jasa';
-  bool get _isUsed => !_isService && _condition == ItemCondition.used;
+  int get _photos => _selectedPhotos.length;
+  bool get _isRent => _kind == 1;
+  bool get _isFree => _kind == 2;
+  bool get _hasPhoto => _photos >= 1;
+
+  @override
+  void initState() {
+    super.initState();
+    final failed = ref.read(uploadQueueProvider.notifier).takeFailedProduct();
+    if (failed != null) _restore(failed);
+  }
+
+  /// Unggahan sebelumnya gagal: isi kembali formulir agar tidak perlu mengulang.
+  void _restore(NewProductInput f) {
+    _title.text = f.title;
+    _desc.text = f.description;
+    _kind = switch (f.listingType) {
+      ListingType.rent => 1,
+      ListingType.free => 2,
+      _ => 0,
+    };
+    if (f.listingType != ListingType.free) {
+      _price.text = formatThousands(f.price);
+    }
+    if (f.deposit != null) {
+      _deposit.text = formatThousands(f.deposit!);
+    }
+    _category = f.category;
+    _used = f.condition == ItemCondition.used;
+    _hasDefect = f.defectNote != null;
+    _defect.text = f.defectNote ?? '';
+    _usage.text = f.usageNote ?? '';
+    _rentUnit = f.rentUnit ?? _rentUnit;
+    _bigItem = f.meetingPoint == _kBigItem;
+    if (!_bigItem) _meetingPoint = f.meetingPoint;
+    _negotiable = f.negotiable;
+    _selectedPhotos.addAll([for (final b in f.photoBytesList) _Photo.bytes(b)]);
+    _agreed = true;
+    _step = 1;
+  }
 
   @override
   void dispose() {
@@ -73,40 +141,35 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
       return;
     }
     final remaining = _kMaxPhotos - _photos;
+    final source = await pickPhotoSource(context);
+    if (source == null || !mounted) return;
     try {
       final files = <XFile>[];
-      if (remaining == 1) {
-        final one = await _picker.pickImage(
-          source: ImageSource.gallery,
-          maxWidth: 1600,
-          maxHeight: 1600,
-          imageQuality: 92,
-        );
+      if (remaining == 1 || source == ImageSource.camera) {
+        final one = await _picker.pickImage(source: source, imageQuality: 85);
         if (one != null) files.add(one);
       } else {
         files.addAll(
-          await _picker.pickMultiImage(
-            maxWidth: 1600,
-            maxHeight: 1600,
-            imageQuality: 92,
-            limit: remaining,
-          ),
+          await _picker.pickMultiImage(imageQuality: 85, limit: remaining),
         );
       }
       if (!mounted || files.isEmpty) return;
-      final loaded = <Uint8List>[];
+      final loaded = <_Photo>[];
       for (final f in files.take(remaining)) {
         final bytes = await f.readAsBytes();
-        if (bytes.isNotEmpty) loaded.add(bytes);
+        if (bytes.isNotEmpty) loaded.add(_Photo.bytes(bytes));
       }
       if (!mounted || loaded.isEmpty) return;
-      setState(() => _selectedPhotos.addAll(loaded));
+      setState(() {
+        _selectedPhotos.addAll(loaded);
+      });
     } catch (_) {
-      if (mounted) showSnack(context, 'Gagal membuka galeri foto.');
+      if (mounted) showSnack(context, 'Gagal membuka kamera/galeri.');
     }
   }
 
-  void _removePhoto(int index) => setState(() => _selectedPhotos.removeAt(index));
+  void _removePhoto(int index) =>
+      setState(() => _selectedPhotos.removeAt(index));
 
   String? get _titleError {
     final t = _title.text.trim();
@@ -130,15 +193,20 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
     return null;
   }
 
+  bool get _needsDefect => !_isService && _used && _hasDefect;
+
   String? get _defectError {
-    if (_isUsed && _defect.text.trim().isEmpty) {
-      return 'Kekurangan barang second wajib diisi';
+    if (_needsDefect && _defect.text.trim().isEmpty) {
+      return 'Isi minusnya, atau centang "Gak ada minus"';
+    }
+    if (_needsDefect && _defect.text.trim().length < 3) {
+      return 'Minimal 3 karakter';
     }
     return null;
   }
 
   bool get _stepOneValid =>
-      _titleError == null && _defectError == null && _photos >= 1;
+      _titleError == null && _defectError == null && _hasPhoto;
 
   bool get _valid =>
       _stepOneValid && _descError == null && _priceError == null && _agreed;
@@ -156,6 +224,32 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
     });
   }
 
+  NewProductInput _input() {
+    final bytes = [for (final p in _selectedPhotos) p.bytes];
+    return NewProductInput(
+      title: _title.text.trim(),
+      description: _desc.text.trim(),
+      price: _isFree ? 0 : parseRupiah(_price.text)!,
+      listingType: _isFree
+          ? ListingType.free
+          : (_isRent ? ListingType.rent : ListingType.sell),
+      condition: !_isService && _used
+          ? ItemCondition.used
+          : ItemCondition.brandNew,
+      category: _category,
+      meetingPoint: _bigItem ? _kBigItem : _meetingPoint,
+      imageCount: _photos,
+      photoBytesList: bytes,
+      rentUnit: _isRent ? _rentUnit : null,
+      deposit: _isRent ? parseRupiah(_deposit.text) : null,
+      defectNote: _needsDefect ? _defect.text.trim() : null,
+      usageNote: !_isService && _usage.text.trim().isNotEmpty
+          ? _usage.text.trim()
+          : null,
+      negotiable: _isFree ? false : _negotiable,
+    );
+  }
+
   Future<void> _submit() async {
     setState(() => _submitted = true);
     if (!_valid) {
@@ -163,35 +257,17 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() => _saving = true);
-    final created = await guarded(context, () {
-      return ref.read(marketRepositoryProvider).createProduct(
-            NewProductInput(
-              title: _title.text.trim(),
-              description: _desc.text.trim(),
-              price: _isFree ? 0 : parseRupiah(_price.text)!,
-              listingType: _type,
-              condition: _isService ? ItemCondition.brandNew : _condition,
-              category: _category,
-              meetingPoint: _meetingPoint,
-              imageCount: _photos,
-              photoBytesList: List<Uint8List>.from(_selectedPhotos),
-              rentUnit: _isRent ? _rentUnit : null,
-              deposit: _isRent ? parseRupiah(_deposit.text) : null,
-              defectNote: _isUsed ? _defect.text.trim() : null,
-              usageNote: _usage.text.trim().isEmpty ? null : _usage.text.trim(),
-              negotiable: _isFree ? false : _negotiable,
-            ),
-          );
-    });
-    if (!mounted) return;
-    setState(() => _saving = false);
-    if (created != null) {
-      ref.invalidate(marketFeedProvider);
-      ref.invalidate(searchFeedProvider);
-      context.pop();
-      showSnack(context, 'Barang berhasil diposting.');
+    if (ref.read(uploadQueueProvider).product) {
+      showSnack(context, 'Barang sebelumnya masih diunggah. Tunggu sebentar.');
+      return;
     }
+    // Halaman langsung ditutup; progres tampil di tombol "+" Market.
+    unawaited(
+      ref
+          .read(uploadQueueProvider.notifier)
+          .sendProduct(_input(), ScaffoldMessenger.of(context)),
+    );
+    context.pop();
   }
 
   @override
@@ -202,12 +278,12 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
         if (!didPop) setState(() => _step = 0);
       },
       child: Scaffold(
-        backgroundColor: MC.bg,
+        backgroundColor: MC.bg.surfaceTone,
         body: SafeArea(
           child: Column(
             children: [
               MarketTitleBar(
-                title: 'Tambah Barang',
+                title: 'Posting Barang',
                 onBack: () {
                   if (_step == 1) {
                     setState(() => _step = 0);
@@ -227,6 +303,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
   // ------------------------------------------------------------- Langkah 1
 
   Widget _stepOne() {
+    final cats = _allCategories ? _kCategoryOrder : _kCategoryOrder.take(4);
     return Column(
       children: [
         Expanded(
@@ -240,19 +317,16 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
                   scrollDirection: Axis.horizontal,
                   children: [
                     for (var i = 0; i < _photos; i++) _photoTile(i),
-                    if (_photos == 0) const _EmptyCover(),
-                    if (_photos < _kMaxPhotos)
-                      for (var i = 0; i < (_photos == 0 ? 2 : 1); i++)
-                        _AddTile(onTap: _pickPhotos),
+                    if (_photos < _kMaxPhotos) _AddTile(onTap: _pickPhotos),
                   ],
                 ),
               ),
-              if (_submitted && _photos < 1)
+              if (_submitted && !_hasPhoto)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     'Minimal 1 foto',
-                    style: mt(size: 12, color: AppColors.danger),
+                    style: mt(size: 12, color: AppColors.danger.textTone),
                   ),
                 ),
               const SizedBox(height: 16),
@@ -261,37 +335,26 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
                 spacing: 12,
                 runSpacing: 10,
                 children: [
-                  ChoicePill(
-                    label: 'Jual',
-                    selected: _type == ListingType.sell,
-                    filled: true,
-                    shadow: true,
-                    horizontal: 26,
-                    onTap: () => setState(() => _type = ListingType.sell),
-                  ),
-                  ChoicePill(
-                    label: 'Sewa',
-                    selected: _type == ListingType.rent,
-                    filled: true,
-                    shadow: true,
-                    horizontal: 26,
-                    onTap: () => setState(() => _type = ListingType.rent),
-                  ),
-                  ChoicePill(
-                    label: 'Gratis',
-                    selected: _type == ListingType.free,
-                    filled: true,
-                    shadow: true,
-                    horizontal: 26,
-                    onTap: () => setState(() => _type = ListingType.free),
-                  ),
+                  for (var i = 0; i < 3; i++)
+                    ChoicePill(
+                      label: const ['Dijual', 'Disewakan', 'Gratis'][i],
+                      selected: _kind == i,
+                      filled: true,
+                      shadow: true,
+                      horizontal: 26,
+                      onTap: () => setState(() {
+                        _kind = i;
+                        // Gratis: harga pas; selain itu bisa nego (bawaan).
+                        _negotiable = i != 2;
+                      }),
+                    ),
                 ],
               ),
               const SizedBox(height: 16),
               _label('Nama barang'),
-              _input(
+              _field(
                 _title,
-                hint: 'mis. Proyektor Mini Portable',
+                hint: 'mis. Lemari pakaian 2 pintu',
                 maxLength: 100,
                 errorText: _submitted ? _titleError : null,
               ),
@@ -301,7 +364,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  for (final c in kProductCategories)
+                  for (final c in cats)
                     ChoicePill(
                       label: c,
                       selected: _category == c,
@@ -309,37 +372,74 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
                       shadow: true,
                       onTap: () => setState(() => _category = c),
                     ),
+                  if (!_allCategories)
+                    ChoicePill(
+                      label: '+',
+                      selected: false,
+                      shadow: true,
+                      horizontal: 18,
+                      onTap: () => setState(() => _allCategories = true),
+                    ),
                 ],
               ),
-              const SizedBox(height: 16),
               if (!_isService) ...[
+                const SizedBox(height: 16),
                 _label('Kondisi'),
                 PillSegmented(
-                  labels: const ['Bekas', 'Baru'],
-                  index: _condition == ItemCondition.used ? 0 : 1,
-                  onChanged: (i) => setState(
-                    () => _condition =
-                        i == 0 ? ItemCondition.used : ItemCondition.brandNew,
+                  labels: const ['Baru', 'Second'],
+                  index: _used ? 1 : 0,
+                  onChanged: (i) => setState(() => _used = i == 1),
+                ),
+                if (_used) ...[
+                  const SizedBox(height: 16),
+                  CheckboxListTile(
+                    value: !_hasDefect,
+                    onChanged: (v) =>
+                        setState(() => _hasDefect = !(v ?? false)),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(
+                      'Gak ada minus',
+                      style: mt(
+                        size: 14,
+                        weight: FontWeight.w700,
+                        color: MC.ink.textTone,
+                      ),
+                    ),
                   ),
-                ),
-              ],
-              if (_isUsed) ...[
-                const SizedBox(height: 16),
-                _label('Kekurangan barang'),
-                _input(
-                  _defect,
-                  hint: 'mis. Baterai tahan 3 jam',
-                  minLines: 2,
-                  maxLines: 2,
-                  errorText: _submitted ? _defectError : null,
-                ),
-                const SizedBox(height: 16),
-                _label('Catatan pemakaian (opsional)'),
-                _input(
-                  _usage,
-                  hint: 'mis. Dipakai 1 semester',
-                  maxLength: 100,
-                ),
+                ],
+                if (_needsDefect) ...[
+                  const SizedBox(height: 16),
+                  _label('Minus apa saja?'),
+                  _field(
+                    _defect,
+                    hint: 'mis. Lecet di sudut kiri atas pintu',
+                    minLines: 2,
+                    maxLines: 3,
+                    errorText: _submitted ? _defectError : null,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 0, 0),
+                    child: Text(
+                      'Foto bagian yang minus akan tampil di halaman barang.',
+                      style: mt(
+                        size: 12,
+                        weight: FontWeight.w500,
+                        color: MC.slate.textTone,
+                      ),
+                    ),
+                  ),
+                ],
+                if (_used) ...[
+                  const SizedBox(height: 16),
+                  _label('Catatan pemakaian (opsional)'),
+                  _field(
+                    _usage,
+                    hint: 'mis. Dipakai 1 semester',
+                    maxLength: 100,
+                  ),
+                ],
               ],
             ],
           ),
@@ -358,6 +458,8 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
   }
 
   Widget _photoTile(int i) {
+    final ph = _selectedPhotos[i];
+    final broken = const AppIcon(FeatureIcons.image, color: Colors.grey);
     return Padding(
       padding: const EdgeInsets.only(right: 10),
       child: Stack(
@@ -368,12 +470,9 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
               width: _kTile,
               height: _kTile,
               child: Image.memory(
-                _selectedPhotos[i],
+                ph.bytes,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const AppIcon(
-                  FeatureIcons.image,
-                  color: Colors.grey,
-                ),
+                errorBuilder: (_, _, _) => broken,
               ),
             ),
           ),
@@ -382,10 +481,14 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
             top: 4,
             child: GestureDetector(
               onTap: () => _removePhoto(i),
-              child: const CircleAvatar(
+              child: CircleAvatar(
                 radius: 10,
-                backgroundColor: Colors.black54,
-                child: AppIcon(FeatureIcons.close, size: 12, color: Colors.white),
+                backgroundColor: Colors.black54.surfaceTone,
+                child: AppIcon(
+                  FeatureIcons.close,
+                  size: 12,
+                  color: Colors.white.textTone,
+                ),
               ),
             ),
           ),
@@ -398,27 +501,22 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
 
   Widget _stepTwo() {
     final priceValue = parseRupiah(_price.text);
+    final codPoints = [
+      for (final m in kMeetingPoints)
+        if (m != _kBigItem) m,
+    ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
       children: [
-        if (_isFree)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              'Barang gratis: tanpa harga dan tidak bisa ditawar. '
-              'Peminat cukup meminta barang lewat chat.',
-              style: mt(size: 12.5, weight: FontWeight.w500, color: MC.slate),
-            ),
-          ),
-        if (!_isFree) ...[
-        _label(_isRent ? 'Harga sewa' : 'Harga jual'),
+        _label(_isRent ? 'Harga sewa' : (_isFree ? 'Harga' : 'Harga jual')),
         Row(
           children: [
             Expanded(
-              child: _input(
+              child: _field(
                 _price,
-                hint: '0',
-                prefix: 'Rp ',
+                hint: _isFree ? 'Rp 0' : '0',
+                prefix: _isFree ? null : 'Rp ',
+                enabled: !_isFree,
                 keyboard: TextInputType.number,
                 formatters: [RupiahInputFormatter()],
                 onChanged: (_) => setState(() {}),
@@ -435,19 +533,24 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
             ],
           ],
         ),
-        ],
-        if (_isRent && priceValue != null)
+        if ((_isRent && priceValue != null) || _isFree)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 0, 0),
             child: Text(
-              'Tampil sebagai "${formatRp(priceValue)} /$_rentUnit"',
-              style: mt(size: 12, weight: FontWeight.w500, color: MC.slate),
+              _isFree
+                  ? 'Tampil sebagai "Rp 0" secara default'
+                  : 'Tampil sebagai "${formatRp(priceValue!)} / $_rentUnit"',
+              style: mt(
+                size: 12,
+                weight: FontWeight.w500,
+                color: MC.slate.textTone,
+              ),
             ),
           ),
         if (_isRent) ...[
           const SizedBox(height: 16),
           _label('Deposit (opsional)'),
-          _input(
+          _field(
             _deposit,
             hint: '0',
             prefix: 'Rp ',
@@ -455,50 +558,98 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
             formatters: [RupiahInputFormatter()],
           ),
         ],
-        if (!_isFree) ...[
         const SizedBox(height: 16),
-        _label('Penawaran'),
+        _label('Pilih jenis penawaran'),
         PillSegmented(
           labels: const ['Bisa nego', 'Harga pas'],
-          index: _negotiable ? 0 : 1,
+          index: _negotiable && !_isFree ? 0 : 1,
           onChanged: (i) => setState(() => _negotiable = i == 0),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 10, 0, 0),
           child: Text(
-            _negotiable
-                ? 'Label "Harga bisa nego" akan tampil di halaman barang.'
-                : 'Harga ditampilkan sebagai harga pas.',
-            style: mt(size: 12, weight: FontWeight.w500, color: MC.slate),
+            'Harga pas: Pembeli tidak bisa menawar. Mereka tetap '
+            'mengajukan waktu, dan tempat',
+            style: mt(
+              size: 12,
+              weight: FontWeight.w500,
+              color: MC.slate.textTone,
+            ),
           ),
         ),
-        ],
+        const SizedBox(height: 16),
+        _label('Serah terima'),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            ChoicePill(
+              label: 'COD kampus',
+              selected: !_bigItem,
+              filled: true,
+              shadow: true,
+              height: 46,
+              horizontal: 22,
+              onTap: () => setState(() => _bigItem = false),
+            ),
+            ChoicePill(
+              label: 'Barang besar',
+              selected: _bigItem,
+              filled: true,
+              shadow: true,
+              height: 46,
+              horizontal: 22,
+              onTap: () => setState(() => _bigItem = true),
+            ),
+          ],
+        ),
+        if (!_bigItem) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Titik temu COD',
+            style: mt(
+              size: 12.5,
+              weight: FontWeight.w600,
+              color: MC.slate.textTone,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final m in codPoints)
+                ChoicePill(
+                  label: m,
+                  selected: _meetingPoint == m,
+                  icon: FeatureIcons.pin,
+                  shadow: true,
+                  onTap: () => setState(() => _meetingPoint = m),
+                ),
+            ],
+          ),
+        ] else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 0, 0),
+            child: Text(
+              'Barang besar: waktu dan tempat diatur lewat chat.',
+              style: mt(
+                size: 12,
+                weight: FontWeight.w500,
+                color: MC.slate.textTone,
+              ),
+            ),
+          ),
         const SizedBox(height: 16),
         _label('Deskripsi'),
-        _input(
+        _field(
           _desc,
-          hint: 'Ceritakan kondisi, kelengkapan, dsb.',
+          hint: 'Ukuran, bahan, alasan jual...',
           minLines: 4,
           maxLines: 6,
           maxLength: 2000,
           onChanged: (_) => setState(() {}),
           errorText: _submitted ? _descError : null,
-        ),
-        const SizedBox(height: 16),
-        _label('Titik temu COD'),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final m in kMeetingPoints)
-              ChoicePill(
-                label: m,
-                selected: _meetingPoint == m,
-                icon: FeatureIcons.pin,
-                shadow: true,
-                onTap: () => setState(() => _meetingPoint = m),
-              ),
-          ],
         ),
         const SizedBox(height: 8),
         CheckboxListTile(
@@ -514,19 +665,18 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
           ),
         ),
         if (_submitted && !_agreed)
-          const Text(
+          Text(
             'Centang pernyataan di atas untuk melanjutkan.',
-            style: TextStyle(color: AppColors.danger, fontSize: 12),
+            style: TextStyle(color: AppColors.danger.textTone, fontSize: 12),
           ),
         const SizedBox(height: 16),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: GradientButton(
-            label: 'Posting Barang',
+            label: 'Posting barang',
             height: 48,
             glow: true,
-            loading: _saving,
-            onTap: _saving ? null : _submit,
+            onTap: _submit,
           ),
         ),
       ],
@@ -540,12 +690,16 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
       padding: const EdgeInsets.only(left: 2, bottom: 8),
       child: Text(
         text,
-        style: mt(size: 14, weight: FontWeight.w700, color: AppColors.ink),
+        style: mt(
+          size: 14,
+          weight: FontWeight.w700,
+          color: AppColors.ink.textTone,
+        ),
       ),
     );
   }
 
-  Widget _input(
+  Widget _field(
     TextEditingController c, {
     String? hint,
     String? prefix,
@@ -554,6 +708,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
     int maxLines = 1,
     int? maxLength,
     bool bold = false,
+    bool enabled = true,
     TextInputType? keyboard,
     List<TextInputFormatter>? formatters,
     ValueChanged<String>? onChanged,
@@ -561,6 +716,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
     final multi = maxLines > 1;
     return TextField(
       controller: c,
+      enabled: enabled,
       minLines: minLines,
       maxLines: maxLines,
       maxLength: maxLength,
@@ -569,15 +725,15 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
       onChanged: onChanged ?? (_) => setState(() {}),
       style: TextStyle(
         fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-        color: AppColors.ink,
+        color: AppColors.ink.textTone,
       ),
       decoration: InputDecoration(
         filled: true,
-        fillColor: Colors.white,
+        fillColor: Colors.white.surfaceTone,
         isDense: true,
         counterText: '',
         hintText: hint,
-        hintStyle: const TextStyle(color: MC.slateLight),
+        hintStyle: TextStyle(color: MC.slateLight.textTone),
         prefixText: prefix,
         errorText: errorText,
         contentPadding: EdgeInsets.symmetric(
@@ -586,6 +742,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
         ),
         border: _border(MC.line),
         enabledBorder: _border(MC.line),
+        disabledBorder: _border(MC.line),
         focusedBorder: _border(MC.blue, width: 1.4),
         errorBorder: _border(AppColors.danger),
         focusedErrorBorder: _border(AppColors.danger, width: 1.4),
@@ -596,7 +753,7 @@ class _CreateProductPageState extends ConsumerState<CreateProductPage> {
   OutlineInputBorder _border(Color color, {double width = 1}) {
     return OutlineInputBorder(
       borderRadius: BorderRadius.circular(18),
-      borderSide: BorderSide(color: color, width: width),
+      borderSide: BorderSide(color: color.lineTone, width: width),
     );
   }
 }
@@ -613,10 +770,14 @@ class _EmptyCover extends StatelessWidget {
         width: _kTile,
         height: _kTile,
         decoration: BoxDecoration(
-          color: MC.peach,
+          color: MC.peach.surfaceTone,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: const AppIcon(FeatureIcons.image, size: 24, color: MC.orangeDeep),
+        child: AppIcon(
+          FeatureIcons.image,
+          size: 24,
+          color: MC.orangeDeep.textTone,
+        ),
       ),
     );
   }
@@ -642,10 +803,14 @@ class _AddTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const AppIcon(FeatureIcons.plus, size: 30, color: MC.blue),
+                AppIcon(FeatureIcons.plus, size: 30, color: MC.blue.textTone),
                 Text(
                   'Tambah',
-                  style: mt(size: 12, weight: FontWeight.w700, color: MC.blue),
+                  style: mt(
+                    size: 12,
+                    weight: FontWeight.w700,
+                    color: MC.blue.textTone,
+                  ),
                 ),
               ],
             ),
@@ -700,7 +865,7 @@ class _UnitDropdown extends StatelessWidget {
     return PopupMenuButton<String>(
       onSelected: onChanged,
       position: PopupMenuPosition.under,
-      color: Colors.white,
+      color: Colors.white.surfaceTone,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       itemBuilder: (_) => [
         for (final u in kRentUnits)
@@ -714,9 +879,9 @@ class _UnitDropdown extends StatelessWidget {
         height: 52,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Colors.white.surfaceTone,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: MC.line),
+          border: Border.all(color: MC.line.lineTone),
         ),
         child: Row(
           children: [
@@ -725,10 +890,18 @@ class _UnitDropdown extends StatelessWidget {
                 '/ $value',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: mt(size: 15, weight: FontWeight.w700, color: MC.ink),
+                style: mt(
+                  size: 15,
+                  weight: FontWeight.w700,
+                  color: MC.ink.textTone,
+                ),
               ),
             ),
-            const AppIcon(FeatureIcons.chevronDown, size: 20, color: MC.slate),
+            AppIcon(
+              FeatureIcons.chevronDown,
+              size: 20,
+              color: MC.slate.textTone,
+            ),
           ],
         ),
       ),

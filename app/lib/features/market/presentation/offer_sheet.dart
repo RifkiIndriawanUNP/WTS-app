@@ -1,9 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/glass_surface.dart';
+import 'package:flutter/material.dart' hide Text;
 import 'package:wts/features/market/domain/product.dart';
 import 'package:wts/shared/widgets/soft_ui.dart';
 import 'package:wts/shared/models/app_user.dart';
 import 'package:wts/shared/widgets/app_icons.dart';
 import 'package:wts/core/utils/format.dart';
+
+import '../../../shared/widgets/glass_sheet.dart';
+
+import 'package:wts/core/l10n/tr_text.dart';
+
 /// Hasil sheet "Ajukan kesepakatan".
 class OfferDraft {
   const OfferDraft({
@@ -79,7 +86,7 @@ class _OfferSheetState extends State<_OfferSheet> {
   Future<void> _pickDate() async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final d = await showDatePicker(
+    final d = await showGlassDatePicker(
       context: context,
       initialDate: _date,
       firstDate: today,
@@ -89,19 +96,15 @@ class _OfferSheetState extends State<_OfferSheet> {
   }
 
   Future<void> _pickTime() async {
-    final t = await showTimePicker(context: context, initialTime: _time);
+    final t = await showGlassTimePicker(context: context, initialTime: _time);
     if (t == null) return;
-    if (t.hour < _kOpenHour || t.hour > _kCloseHour ||
+    if (t.hour < _kOpenHour ||
+        t.hour > _kCloseHour ||
         (t.hour == _kCloseHour && t.minute > 0)) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Jam temu hanya 07.00 – 17.00.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        ..showSnackBar(glassSnackBar('Jam temu hanya 07.00 – 17.00.'));
       return;
     }
     setState(() => _time = t);
@@ -138,201 +141,204 @@ class _OfferSheetState extends State<_OfferSheet> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     final maxHeight = MediaQuery.sizeOf(context).height * .95;
 
-    return Container(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 14),
-          Container(
-            width: 40,
-            height: 5,
-            decoration: BoxDecoration(
-              color: const Color(0xFFCBD5E1),
-              borderRadius: BorderRadius.circular(3),
+    return GlassSurface(
+      child: Container(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 14),
+            Container(
+              width: 40,
+              height: 5,
+              decoration: BoxDecoration(
+                color: Color(0xFFCBD5E1).surfaceTone,
+                borderRadius: BorderRadius.circular(3),
+              ),
             ),
-          ),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 22, 24, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Ajukan kesepakatan',
-                    style: mt(size: 22, weight: FontWeight.w800, color: MC.ink),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    '${seller.name} · harga barang ${formatRp(_p.price)}',
-                    style: mt(
-                      size: 15,
-                      weight: FontWeight.w500,
-                      color: MC.slate,
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _heading('1', 'Harga'),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      _StepButton(
-                        icon: FeatureIcons.minus,
-                        onTap: _fixedPrice ? null : () => _step(-_kPriceStep),
-                      ),
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              _fixedPrice ? 'Harga pas' : 'Tawaranmu',
-                              style: mt(
-                                size: 13,
-                                weight: FontWeight.w500,
-                                color: MC.slate,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              formatRp(_price),
-                              style: mt(
-                                size: 34,
-                                weight: FontWeight.w800,
-                                color: MC.ink,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _StepButton(
-                        icon: FeatureIcons.plus,
-                        onTap: _fixedPrice ? null : () => _step(_kPriceStep),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  _heading('2', 'Waktu', hint: 'maksimal 7 hari ke depan'),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _Field(
-                          label: 'Tanggal',
-                          value: _dateText(_date),
-                          leading: FeatureIcons.calendar,
-                          onTap: _pickDate,
-                          alignStart: true,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _Field(
-                          label: 'Jam',
-                          value: _timeText(_time),
-                          onTap: _pickTime,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 2),
-                    child: Text(
-                      'Maks. 7 hari ke depan • 07.00 – 17.00',
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 22, 24, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ajukan kesepakatan',
                       style: mt(
-                        size: 12,
-                        weight: FontWeight.w500,
-                        color: MC.slate,
+                        size: 22,
+                        weight: FontWeight.w800,
+                        color: MC.ink.textTone,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  _heading('3', 'Tempat', hint: 'titik ramai di kampus'),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final place in kOfferPlaces)
-                        ChoicePill(
-                          label: place,
-                          selected: _place == place,
-                          height: 44,
-                          horizontal: 20,
-                          fontSize: 14,
-                          onTap: () => setState(() => _place = place),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: MC.blueInfo,
-                      borderRadius: BorderRadius.circular(16),
+                    const SizedBox(height: 14),
+                    Text(
+                      '${seller.name} · harga barang ${formatRp(_p.price)}',
+                      style: mt(
+                        size: 15,
+                        weight: FontWeight.w500,
+                        color: MC.slate.textTone,
+                        height: 1.35,
+                      ),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(height: 14),
+                    _heading('1', 'Harga'),
+                    const SizedBox(height: 10),
+                    Row(
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 2),
-                          child: AppIcon(
-                            FeatureIcons.info,
-                            size: 20,
-                            color: MC.blue,
+                        _StepButton(
+                          icon: FeatureIcons.minus,
+                          onTap: _fixedPrice ? null : () => _step(-_kPriceStep),
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text(
+                                _fixedPrice ? 'Harga pas' : 'Tawaranmu',
+                                style: mt(
+                                  size: 13,
+                                  weight: FontWeight.w500,
+                                  color: MC.slate.textTone,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                formatRp(_price),
+                                style: mt(
+                                  size: 34,
+                                  weight: FontWeight.w800,
+                                  color: MC.ink.textTone,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        _StepButton(
+                          icon: FeatureIcons.plus,
+                          onTap: _fixedPrice ? null : () => _step(_kPriceStep),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    _heading('2', 'Waktu', hint: 'maksimal 7 hari ke depan'),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _Field(
+                            label: 'Tanggal',
+                            value: _dateText(_date),
+                            leading: FeatureIcons.calendar,
+                            onTap: _pickDate,
+                            alignStart: true,
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
-                            'Pembayaran langsung di tempat (COD), periksa barang dulu. Penjual punya 24 jam untuk menjawab, dan kamu bisa membatalkan sebelum dijawab.',
-                            style: mt(
-                              size: 14,
-                              weight: FontWeight.w500,
-                              color: MC.blue,
-                              height: 1.45,
-                            ),
+                          child: _Field(
+                            label: 'Jam',
+                            value: _timeText(_time),
+                            onTap: _pickTime,
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2),
+                      child: Text(
+                        'Maks. 7 hari ke depan • 07.00 – 17.00',
+                        style: mt(
+                          size: 12,
+                          weight: FontWeight.w500,
+                          color: MC.slate.textTone,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _heading('3', 'Tempat', hint: 'titik ramai di kampus'),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final place in kOfferPlaces)
+                          ChoicePill(
+                            label: place,
+                            selected: _place == place,
+                            height: 44,
+                            horizontal: 20,
+                            fontSize: 14,
+                            onTap: () => setState(() => _place = place),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: MC.blueInfo.surfaceTone,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.only(top: 2),
+                            child: AppIcon(
+                              FeatureIcons.info,
+                              size: 20,
+                              color: MC.blue.textTone,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Pembayaran langsung di tempat (COD), periksa barang dulu. Penjual punya 24 jam untuk menjawab, dan kamu bisa membatalkan sebelum dijawab.',
+                              style: mt(
+                                size: 14,
+                                weight: FontWeight.w500,
+                                color: MC.blue.textTone,
+                                height: 1.45,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(24, 12, 24, 14 + bottom),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: OutlineBlueButton(
+                      label: 'Batal',
+                      height: 50,
+                      fontSize: 15,
+                      onTap: () =>
+                          Navigator.of(context, rootNavigator: true).pop(),
+                    ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    flex: 3,
+                    child: GradientButton(
+                      label: 'Kirim ke penjual',
+                      height: 50,
+                      fontSize: 15,
+                      onTap: _submit,
+                    ),
+                  ),
                 ],
               ),
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(24, 12, 24, 14 + bottom),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: OutlineBlueButton(
-                    label: 'Batal',
-                    height: 50,
-                    fontSize: 15,
-                    onTap: () => Navigator.of(context, rootNavigator: true).pop(),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  flex: 3,
-                  child: GradientButton(
-                    label: 'Kirim ke penjual',
-                    height: 50,
-                    fontSize: 15,
-                    onTap: _submit,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -343,12 +349,20 @@ class _OfferSheetState extends State<_OfferSheet> {
         children: [
           TextSpan(
             text: '$n · $title',
-            style: mt(size: 18, weight: FontWeight.w800, color: MC.ink),
+            style: mt(
+              size: 18,
+              weight: FontWeight.w800,
+              color: MC.ink.textTone,
+            ),
           ),
           if (hint != null)
             TextSpan(
               text: '  $hint',
-              style: mt(size: 14, weight: FontWeight.w500, color: MC.slate),
+              style: mt(
+                size: 14,
+                weight: FontWeight.w500,
+                color: MC.slate.textTone,
+              ),
             ),
         ],
       ),
@@ -370,9 +384,9 @@ class _StepButton extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Colors.white.surfaceTone,
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFFD5DCE8)),
+          border: Border.all(color: Color(0xFFD5DCE8).lineTone),
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -380,7 +394,7 @@ class _StepButton extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
-            child: AppIcon(icon, size: 24, color: MC.text),
+            child: AppIcon(icon, size: 24, color: MC.text.textTone),
           ),
         ),
       ),
@@ -412,14 +426,18 @@ class _Field extends StatelessWidget {
           padding: const EdgeInsets.only(left: 2, bottom: 6),
           child: Text(
             label,
-            style: mt(size: 12, weight: FontWeight.w500, color: MC.slate),
+            style: mt(
+              size: 12,
+              weight: FontWeight.w500,
+              color: MC.slate.textTone,
+            ),
           ),
         ),
         Material(
-          color: Colors.white,
+          color: Colors.white.surfaceTone,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFD5DCE8)),
+            side: BorderSide(color: Color(0xFFD5DCE8).lineTone),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
@@ -433,7 +451,7 @@ class _Field extends StatelessWidget {
                     : MainAxisAlignment.center,
                 children: [
                   if (leading != null) ...[
-                    AppIcon(leading, size: 22, color: MC.text),
+                    AppIcon(leading, size: 22, color: MC.text.textTone),
                     const SizedBox(width: 12),
                   ],
                   Flexible(
@@ -444,7 +462,7 @@ class _Field extends StatelessWidget {
                       style: mt(
                         size: 15,
                         weight: FontWeight.w600,
-                        color: MC.ink,
+                        color: MC.ink.textTone,
                       ),
                     ),
                   ),

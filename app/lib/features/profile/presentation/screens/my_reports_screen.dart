@@ -1,10 +1,14 @@
-import 'package:flutter/material.dart';
+import 'package:wts/core/theme/dark_palette.dart';
+import 'package:wts/shared/widgets/skeletons.dart';
+import 'package:flutter/material.dart' hide Text;
+import 'package:wts/shared/widgets/common_widgets.dart' show EmptyMascots;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/format.dart';
 import '../../domain/my_report.dart';
 import '../providers/my_reports_providers.dart';
 import '../../../../shared/widgets/app_ui.dart';
+import 'package:wts/core/l10n/tr_text.dart';
 
 enum _ReportFilter {
   all('Semua'),
@@ -37,6 +41,7 @@ class _MyReportsScreenState extends ConsumerState<MyReportsScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(myReportsProvider);
     return ProfileScaffold(
+      backgroundColor: Colors.white.surfaceTone,
       title: 'Laporan saya',
       body: Column(
         children: [
@@ -48,8 +53,7 @@ class _MyReportsScreenState extends ConsumerState<MyReportsScreen> {
           ),
           Expanded(
             child: async.when(
-              loading: () =>
-                  const Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
+              loading: () => Skeleton.list(),
               error: (_, _) => ProfileNotice(
                 icon: Icons.cloud_off_rounded,
                 title: 'Gagal memuat',
@@ -62,6 +66,7 @@ class _MyReportsScreenState extends ConsumerState<MyReportsScreen> {
                 if (items.isEmpty) {
                   return const ProfileNotice(
                     icon: Icons.flag_outlined,
+                    mascot: EmptyMascots.noReports,
                     title: 'Belum ada laporan',
                     message: 'Laporan yang kamu kirim akan muncul di sini.',
                   );
@@ -70,6 +75,7 @@ class _MyReportsScreenState extends ConsumerState<MyReportsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   children: [
                     PCard(
+                      borderColor: Color(0xFFDDE3F3).lineTone,
                       radius: 22,
                       children: [for (final r in items) _ReportRow(report: r)],
                     ),
@@ -116,13 +122,16 @@ class _ReportRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   '${report.code} · ${report.kind}',
-                  style: pjs(13.5, w: FontWeight.w700, color: PC.primary),
+                  style: pjs(13.5, w: FontWeight.w700, color: PC.primary.textTone),
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: bg,
+                  color: bg.surfaceTone,
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: Text(
@@ -137,7 +146,7 @@ class _ReportRow extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Alasan: ${report.reason} · ${Fmt.ago(report.createdAt)}',
-            style: pjs(13, color: PC.muted, height: 1.4),
+            style: pjs(13, color: PC.muted.textTone, height: 1.4),
           ),
           if (report.note != null) ...[
             const SizedBox(height: 12),
@@ -145,12 +154,12 @@ class _ReportRow extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
+                color: Color(0xFFF1F5F9).surfaceTone,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Text(
                 report.note!,
-                style: pjs(13.5, color: const Color(0xFF334155), height: 1.4),
+                style: pjs(13.5, color: Color(0xFF334155).textTone, height: 1.4),
               ),
             ),
           ],
