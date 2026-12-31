@@ -295,17 +295,22 @@ begin
   if p_action = 'accept' then
     if p.status <> 'available' then raise exception 'product_booked'; end if;
     update offers set status = 'accepted', responded_at = now() where id = o.id;
-    -- jadwal dari tawaran ikut berlaku, kecuali waktunya sudah lewat (perlu diatur ulang)
+    -- Jadwal dari menu + (atau dari tawaran) ikut berlaku, kecuali waktunya sudah lewat.
+    -- Tempat bawaan = titik temu postingan.
     if o.meet_at is not null and o.meet_at > now() - interval '5 minutes' then
-      v_meet := o.meet_at; v_place := o.meet_place_id;
+      v_meet := o.meet_at;
+    elsif c.meet_at is not null and c.meet_at > now() - interval '5 minutes' then
+      v_meet := c.meet_at;
     end if;
+    v_place := coalesce(o.meet_place_id, c.meet_place_id, p.meeting_point_id);
     update market_chats set status = 'agreed', agreed_price = o.price, delete_at = null,
            meet_at = v_meet, meet_place_id = v_place where id = c.id;
     update products set status = 'booked' where id = p.id;
     insert into messages (market_chat_id, sender_id, type, body, meta)
     values (c.id, null, 'system',
-            case when o.price = 0 then 'Permintaan disetujui. Silakan berangkat kapan saja atau jadwalkan lewat menu +.'
-                 else 'Harga disepakati ' || public.fmt_rp(o.price) || '. Silakan berangkat kapan saja atau jadwalkan lewat menu +.' end,
+            case when o.price = 0 then 'Permintaan disetujui. ' else 'Harga disepakati ' || public.fmt_rp(o.price) || '. ' end
+            || case when v_meet is null then 'Silakan berangkat kapan saja atau jadwalkan lewat menu +.'
+                    else 'Tombol Berangkat aktif 3 jam sebelum jadwal.' end,
             jsonb_build_object('event', 'agreed', 'price', o.price, 'meet_at', v_meet, 'place_id', v_place));
     perform public.notify(other, 'market_agreed', jsonb_build_object('chat_id', c.id, 'price', o.price));
   elsif p_action = 'reject' then
@@ -372,29 +377,40 @@ begin
      and market_chat_id in (select id from market_chats where product_id = p_product);
 end $$;
 
--- Jadwal & tempat COD (terpisah dari tawaran). Yang terakhir berlaku; tiap perubahan = pesan sistem.
-create or replace function public.set_meetup(p_chat uuid, p_meet_at timestamptz, p_place smallint, p_note text default null)
+-- Jadwal & tempat COD (menu + di chat). Boleh sejak negosiasi. Yang terakhir berlaku; tiap perubahan = pesan sistem.
+-- p_meet_at NULL = tanpa jadwal (boleh berangkat kapan saja). p_place NULL = tempat sebelumnya / titik temu postingan.
+create or replace function public.set_meetup(p_chat uuid, p_meet_at timestamptz default null, p_place smallint default null, p_note text default null)
 returns void language plpgsql security definer set search_path = public as $$
 declare c market_chats%rowtype; uid uuid := auth.uid(); mp meeting_points%rowtype; other uuid; v_note text := nullif(btrim(p_note), '');
+        v_default smallint; v_place smallint;
 begin
   perform public.require_active_user();
   perform public.rate_limit('meetup');
   perform set_config('wts.internal', '1', true);
   select * into c from market_chats where id = p_chat for update;
   if not found or uid not in (c.buyer_id, c.seller_id) then raise exception 'forbidden' using errcode = '42501'; end if;
-  if c.status not in ('agreed','on_the_way','arrived') then raise exception 'invalid_state'; end if;
-  if p_meet_at is null or p_meet_at < now() - interval '5 minutes' or p_meet_at > now() + interval '14 days' then
+  if c.status not in ('negotiating','agreed','on_the_way','arrived') then raise exception 'invalid_state'; end if;
+  if public.is_blocked_between(c.buyer_id, c.seller_id) then raise exception 'blocked'; end if;
+  if p_meet_at is not null and (p_meet_at < now() - interval '5 minutes' or p_meet_at > now() + interval '14 days') then
     raise exception 'invalid_meetup_time';
   end if;
-  select * into mp from meeting_points where id = p_place and is_active;
-  if not found then raise exception 'invalid_meetup_place'; end if;
+  select meeting_point_id into v_default from products where id = c.product_id;
+  v_place := coalesce(p_place, c.meet_place_id, v_default);
+  if p_place is not null and p_place is distinct from v_default
+     and not exists (select 1 from meeting_points where id = p_place and is_active) then
+    raise exception 'invalid_meetup_place';
+  end if;
   if char_length(coalesce(v_note, '')) > 200 then raise exception 'invalid_meetup_note'; end if;
-  update market_chats set meet_at = p_meet_at, meet_place_id = mp.id, meet_note = v_note where id = p_chat;
+  select * into mp from meeting_points where id = v_place;
+  update market_chats set meet_at = p_meet_at, meet_place_id = v_place, meet_note = v_note where id = p_chat;
   insert into messages (market_chat_id, sender_id, type, body, meta)
   values (p_chat, null, 'system',
-          'Jadwal COD: ' || mp.name || ', ' || to_char(p_meet_at at time zone 'Asia/Jakarta', 'DD-MM-YYYY HH24:MI') || ' WIB.',
-          jsonb_build_object('event', 'meetup', 'by', uid, 'meet_at', p_meet_at, 'place_id', mp.id,
-                             'share_location', mp.share_location));
+          case when p_meet_at is null
+               then 'Titik temu COD: ' || coalesce(mp.name, '-') || '. Tanpa jadwal.'
+               else 'Jadwal COD: ' || coalesce(mp.name, '-') || ', '
+                    || to_char(p_meet_at at time zone 'Asia/Jakarta', 'DD-MM-YYYY HH24:MI') || ' WIB.' end,
+          jsonb_build_object('event', 'meetup', 'by', uid, 'meet_at', p_meet_at, 'place_id', v_place,
+                             'share_location', coalesce(mp.share_location, false)));
   other := case when uid = c.buyer_id then c.seller_id else c.buyer_id end;
   perform public.notify(other, 'market_meetup', jsonb_build_object('chat_id', p_chat, 'meet_at', p_meet_at));
 end $$;

@@ -102,3 +102,51 @@ grant execute on function
   public.admin_restore_user(uuid, text),
   public.decide_appeal(uuid, boolean, text)
   to authenticated;
+
+-- ---------- PERAN STAF ----------
+-- Admin menaikkan peran orang lain (hanya naik: user -> moderator/admin, moderator -> admin).
+create or replace function public.admin_set_role(p_user uuid, p_role user_role)
+returns void language plpgsql security definer set search_path = public as $$
+declare t profiles%rowtype;
+begin
+  if not public.is_admin() then raise exception 'admin_only' using errcode = '42501'; end if;
+  if p_user = auth.uid() then raise exception 'own_content' using errcode = '42501'; end if;
+  if p_role is null or p_role not in ('moderator','admin') then raise exception 'invalid_action'; end if;
+  select * into t from profiles where id = p_user for update;
+  if not found then raise exception 'user_not_found'; end if;
+  if t.status <> 'active' or t.role = 'admin' or t.role = p_role then raise exception 'invalid_state'; end if;
+  perform set_config('wts.internal', '1', true);
+  update profiles set role = p_role where id = p_user;
+  insert into audit_logs (actor_id, action, target_type, target_id, detail)
+  values (auth.uid(), 'admin_set_role', 'user', p_user::text, jsonb_build_object('from', t.role, 'to', p_role));
+end $$;
+
+-- ---------- HUBUNGI ADMIN ----------
+create or replace function public.send_admin_message(p_topic text, p_body text, p_device_info text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare mid uuid;
+begin
+  if auth.uid() is null then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform public.require_active_user();
+  perform public.rate_limit('admin_message');
+  insert into admin_messages (user_id, topic, body, device_info)
+  values (auth.uid(), p_topic, btrim(p_body), nullif(btrim(p_device_info), ''))
+  returning id into mid;
+  return mid;
+end $$;
+
+create or replace function public.handle_admin_message(p_id uuid, p_done boolean default true)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'admin_only' using errcode = '42501'; end if;
+  update admin_messages
+     set handled_at = case when p_done then now() end,
+         handled_by = case when p_done then auth.uid() end
+   where id = p_id;
+  if not found then raise exception 'not_found'; end if;
+end $$;
+
+revoke all on function public.admin_set_role(uuid, user_role),
+  public.send_admin_message(text, text, text), public.handle_admin_message(uuid, boolean) from public, anon;
+grant execute on function public.admin_set_role(uuid, user_role),
+  public.send_admin_message(text, text, text), public.handle_admin_message(uuid, boolean) to authenticated;

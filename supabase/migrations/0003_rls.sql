@@ -63,6 +63,7 @@ grant select, delete on public.notifications to authenticated;
 grant update (is_read) on public.notifications to authenticated;
 grant select, insert, update, delete on public.device_tokens to authenticated;
 grant select on public.audit_logs to authenticated;
+grant select on public.admin_messages to authenticated;   -- dibatasi policy is_admin(); tulis lewat RPC
 -- banned_emails, file_delete_queue, rate_limits: TANPA grant (hanya service_role/security definer)
 
 grant select on public.posts_public, public.comments_public, public.profiles_public, public.reports_staff to authenticated;
@@ -124,6 +125,7 @@ alter table public.banned_emails     enable row level security;   -- tanpa polic
 alter table public.file_delete_queue enable row level security;   -- tanpa policy = tertutup
 alter table public.rate_limits       enable row level security;   -- tanpa policy = tertutup
 alter table public.audit_logs        enable row level security;
+alter table public.admin_messages    enable row level security;
 
 -- Referensi: baca semua user login, tulis admin
 create policy ref_read_prodi on public.prodi          for select to authenticated using (true);
@@ -244,6 +246,7 @@ create policy notif_delete on public.notifications for delete to authenticated u
 create policy tokens_all   on public.device_tokens for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy audit_select on public.audit_logs for select to authenticated using ((select public.is_admin()));
+create policy admin_messages_select on public.admin_messages for select to authenticated using ((select public.is_admin()));
 
 -- ---------- 5. STORAGE ----------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values

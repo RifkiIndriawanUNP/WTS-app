@@ -915,9 +915,12 @@ begin
   if c.status not in ('agreed','on_the_way','arrived') then raise exception 'invalid_state'; end if;
   who := case when uid = c.buyer_id then 'Pembeli' else 'Penjual' end;
   other := case when uid = c.buyer_id then c.seller_id else c.buyer_id end;
+  -- COD tanpa jadwal boleh berangkat kapan saja; bila dijadwalkan, mulai 3 jam sebelumnya.
+  -- 'arrived' ikut dijaga agar batas ini tidak bisa dilompati.
+  if p_step in ('departed','arrived') and c.meet_at is not null and c.meet_at - interval '3 hours' > now() then
+    raise exception 'too_early';
+  end if;
   if p_step = 'departed' then
-    -- COD tanpa jadwal boleh berangkat kapan saja; bila dijadwalkan, tunggu waktunya
-    if c.meet_at is not null and c.meet_at > now() then raise exception 'too_early'; end if;
     update market_chats set status = case when status = 'agreed' then 'on_the_way' else status end where id = p_chat;
     insert into messages (market_chat_id, sender_id, type, body, meta)
     values (p_chat, null, 'system', who || ' sedang berangkat.', jsonb_build_object('event','departed','by',uid));

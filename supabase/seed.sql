@@ -65,6 +65,7 @@ insert into public.app_config (key, value) values
     "market_chat_new": {"max": 20, "window": "1 day"},
     "offer":           {"max": 20, "window": "1 hour"},
     "product":         {"max": 5,  "window": "1 day"},
-    "meetup":          {"max": 20, "window": "1 hour"}
+    "meetup":          {"max": 20, "window": "1 hour"},
+    "admin_message":   {"max": 5,  "window": "1 day"}
   }$json$::jsonb)
 on conflict (key) do nothing;

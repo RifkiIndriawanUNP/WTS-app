@@ -57,6 +57,17 @@ select is((select usage_note from public.products where title = 'Buku kalkulus')
 select is((select count(*)::int from pg_proc where proname = 'create_product' and pronamespace = 'public'::regnamespace), 1,
           'create_product hanya satu overload');
 
+-- ---- second tanpa minus ----
+select pg_temp.as_user('00000000-0000-0000-0000-000000000f01');
+select lives_ok($$select public.create_product('Meja mulus', 'Meja bekas', 'sell', 30000, 'used',
+    array[(select id from public.tags where scope = 'product' and slug = 'lainnya')]::smallint[],
+    '[{"path":"11111111-1111-1111-1111-111111111111.jpg","w":100,"h":100}]'::jsonb)$$, 'second tanpa minus diterima');
+select throws_ok($$select public.create_product('Meja lecet', 'Meja bekas', 'sell', 30000, 'used',
+    array[(select id from public.tags where scope = 'product' and slug = 'lainnya')]::smallint[],
+    '[{"path":"11111111-1111-1111-1111-111111111111.jpg","w":100,"h":100}]'::jsonb, p_defect_note => 'x')$$,
+  '23514', null, 'catatan minus terlalu pendek ditolak');
+reset role; select set_config('request.jwt.claims', '{}', true);
+
 -- ---- save_count otomatis ----
 select pg_temp.as_user('00000000-0000-0000-0000-000000000f02');
 select lives_ok($$insert into public.saved_products (user_id, product_id)
